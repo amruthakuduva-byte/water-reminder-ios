@@ -1,18 +1,15 @@
 import SwiftUI
 
-/// Add a drink: scroll the curved wheel to pick a drink, set the amount in the middle pill, tap Add.
+/// Add a drink: drag the water line in the bottle to how much you had, pick the drink on the right, tap Add.
 struct AddDrinkSheet: View {
     @EnvironmentObject private var store: WaterStore
     @Environment(\.dismiss) private var dismiss
 
-    @State private var selected: Drink? = .water
+    @State private var drink: Drink = .water
     @State private var amount: Int = 250
 
-    private let rowHeight: CGFloat = 96
-    private let wheelHeight: CGFloat = 430
-    private let quickAmounts = [100, 200, 250, 500]
-
-    private var drink: Drink { selected ?? .water }
+    /// The drinks shown on the right. Add or reorder them here.
+    private let choices: [Drink] = [.water, .tea, .coffee, .juice, .milk]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -20,7 +17,7 @@ struct AddDrinkSheet: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Add a drink")
                         .font(.system(size: 24, weight: .heavy))
-                    Text("Scroll to pick, then set the amount")
+                    Text("Drag the water line to how much you had")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -30,20 +27,13 @@ struct AddDrinkSheet: View {
                     .foregroundStyle(.secondary)
             }
             .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 20)
             .padding(.top, 28)
 
-            ZStack {
-                wheel
-                selectedPill
-                    .padding(.horizontal, 16)
+            HStack(alignment: .top, spacing: 12) {
+                BottlePicker(amount: $amount, drink: drink, units: store.units)
+                drinkList
             }
-            .frame(height: wheelHeight)
-            .padding(.top, 8)
-
-            quickPicks
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
+            .padding(.top, 20)
 
             Spacer(minLength: 16)
 
@@ -56,160 +46,220 @@ struct AddDrinkSheet: View {
                     .background(Theme.ink, in: Capsule())
                     .contentTransition(.numericText())
             }
-            .padding(.horizontal, 20)
             .padding(.bottom, 12)
         }
+        .padding(.horizontal, 20)
         .presentationDetents([.large])
         .presentationCornerRadius(32)
-        .presentationBackground(Color(red: 0.98, green: 0.98, blue: 0.985))
-        .sensoryFeedback(.selection, trigger: selected)
+        .sensoryFeedback(.selection, trigger: drink)
         .sensoryFeedback(.selection, trigger: amount)
-        .onAppear { amount = store.usual(drink) }
-        .onChange(of: selected) {
-            withAnimation(.snappy) { amount = store.usual(drink) }
-        }
+        .onAppear { amount = startAmount(for: drink) }
     }
 
-    // MARK: - Wheel
+    private var drinkList: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Drink")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.top, 8)
 
-    private var wheel: some View {
-        ScrollViewReader { reader in
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 0) {
-                    ForEach(Drink.allCases) { item in
-                        row(item)
-                            .frame(height: rowHeight)
-                            .id(item)
-                            .onTapGesture {
-                                withAnimation(.snappy) { selected = item }
-                            }
-                    }
-                }
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.viewAligned)
-            .scrollPosition(id: $selected)
-            .safeAreaPadding(.vertical, (wheelHeight - rowHeight) / 2)
-            .coordinateSpace(.named("wheel"))
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.16),
-                        .init(color: .black, location: 0.84),
-                        .init(color: .clear, location: 1),
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
-            )
-            .onAppear { reader.scrollTo(Drink.water, anchor: .center) }
-        }
-    }
-
-    /// One drink on the wheel. The further it is from the middle, the more it bends away, shrinks and fades.
-    private func row(_ item: Drink) -> some View {
-        let wheelHeight = wheelHeight
-        let rowHeight = rowHeight
-        return HStack(spacing: 16) {
-            DrinkSwatch(drink: item)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color(red: 0.25, green: 0.25, blue: 0.28))
-                Text("Usually \(store.amount(store.usual(item)))")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .padding(.leading, 22)
-        .visualEffect { content, proxy in
-            let mid: CGFloat = proxy.frame(in: .named("wheel")).midY
-            let distance: CGFloat = (mid - wheelHeight / 2) / rowHeight   // 0 in the middle, ±1 one row away
-            let away: CGFloat = min(abs(distance), 3)
-            let shift: CGFloat = away * away * 16
-            let angle: Double = Double(distance) * 9
-            let scale: CGFloat = 1 - away * 0.06
-            let fade: Double = 1 - Double(away) * 0.25
-            return content
-                .offset(x: shift, y: 0)
-                .rotationEffect(.degrees(angle), anchor: .leading)
-                .scaleEffect(scale, anchor: .leading)
-                .opacity(fade)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-    }
-
-    // MARK: - The pill in the middle
-
-    private var selectedPill: some View {
-        HStack(spacing: 14) {
-            DrinkSwatch(drink: drink)
-            Text(drink.name)
-                .font(.system(size: 19, weight: .heavy))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 4)
-            HStack(spacing: 4) {
-                stepButton("minus", label: "Less") { amount = max(50, amount - 50) }
-                Text(store.amount(amount))
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(minWidth: 64)
-                    .contentTransition(.numericText())
-                stepButton("plus", label: "More") { amount = min(2000, amount + 50) }
-            }
-            .padding(4)
-            .background(Theme.card, in: Capsule())
-        }
-        .padding(.leading, 6)
-        .padding(.trailing, 10)
-        .frame(height: 84)
-        .background(.white, in: Capsule())
-        .shadow(color: .black.opacity(0.08), radius: 12, y: 8)
-        .animation(.snappy, value: drink)
-    }
-
-    private func stepButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(.snappy) { action() }
-        } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .heavy))
-                .foregroundStyle(Theme.ink)
-                .frame(width: 36, height: 36)
-                .background(.white, in: Circle())
-        }
-        .accessibilityLabel(label)
-    }
-
-    // MARK: - Quick sizes
-
-    private var quickPicks: some View {
-        HStack(spacing: 8) {
-            ForEach(quickAmounts, id: \.self) { ml in
-                let on = ml == amount
+            ForEach(choices) { item in
+                let on = item == drink
                 Button {
-                    withAnimation(.snappy) { amount = ml }
+                    withAnimation(.snappy) {
+                        drink = item
+                        amount = startAmount(for: item)
+                    }
                 } label: {
-                    Text(store.amount(ml))
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(on ? .white : Theme.ink)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 44)
-                        .background(on ? Theme.ink : Color(red: 0.94, green: 0.94, blue: 0.95),
-                                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    HStack(spacing: 10) {
+                        Circle()
+                            .fill(item.color)
+                            .overlay(Circle().strokeBorder(.white.opacity(on ? 0.9 : 0), lineWidth: 2))
+                            .frame(width: 16, height: 16)
+                        Text(item.name)
+                            .font(.system(size: 16, weight: .semibold))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(on ? .white : Theme.ink)
+                    .padding(.horizontal, 14)
+                    .frame(height: 48)
+                    .background(on ? Theme.ink : Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("After this")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                Text("\(store.units.big(store.todayMl + amount)) of \(store.units.amount(store.goalMl))")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(Theme.ink)
+                    .contentTransition(.numericText())
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.top, 8)
         }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func startAmount(for drink: Drink) -> Int {
+        min(max(store.usual(drink), BottlePicker.step), BottlePicker.capacity)
     }
 
     private func add() {
         store.add(drink, ml: amount)
         dismiss()
+    }
+}
+
+/// A bottle with ml marks. Drag anywhere on it to set the water line.
+struct BottlePicker: View {
+    @Binding var amount: Int
+    let drink: Drink
+    let units: Units
+
+    static let capacity = 500   // ml at the top mark
+    static let step = 25        // the water line snaps to this
+
+    // The drawing is laid out in a 150 x 360 box; these are the empty and full lines inside it.
+    private let emptyY: CGFloat = 336
+    private let fullY: CGFloat = 130
+    private let labelWidth: CGFloat = 60
+
+    var body: some View {
+        let level = emptyY - CGFloat(amount) / CGFloat(Self.capacity) * (emptyY - fullY)
+
+        HStack(alignment: .top, spacing: 4) {
+            // The ml labels on the left, with the current one highlighted.
+            ZStack(alignment: .topLeading) {
+                ForEach(1...5, id: \.self) { i in
+                    let ml = i * 100
+                    Text(units.amount(ml))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .position(x: labelWidth / 2, y: y(for: ml))
+                        .opacity(abs(ml - amount) < 40 ? 0 : 1)
+                }
+                Text(units.amount(amount))
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(Theme.ink, in: Capsule())
+                    .fixedSize()
+                    .position(x: labelWidth / 2, y: level)
+            }
+            .frame(width: labelWidth, height: 360)
+
+            ZStack(alignment: .topLeading) {
+                // Cap
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Theme.accent)
+                    .frame(width: 50, height: 34)
+                    .offset(x: 50)
+
+                // Glass
+                BottleShape().fill(Color(red: 0.93, green: 0.96, blue: 1.0))
+
+                // Water, clipped to the bottle
+                BottleShape()
+                    .fill(LinearGradient(colors: [drink.soft, drink.color], startPoint: .top, endPoint: .bottom))
+                    .mask(
+                        VStack(spacing: 0) {
+                            Spacer(minLength: 0)
+                            Rectangle().frame(height: max(360 - level, 0))
+                        }
+                    )
+
+                // Shine
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(.white.opacity(0.45))
+                    .frame(width: 6, height: 180)
+                    .offset(x: 30, y: 140)
+
+                // Dashed marks
+                ForEach(1...5, id: \.self) { i in
+                    let ml = i * 100
+                    DashedLine()
+                        .stroke(ml <= amount ? Color.white.opacity(0.7) : Color(red: 0.66, green: 0.71, blue: 0.78),
+                                style: StrokeStyle(lineWidth: 1.5, dash: [3, 4]))
+                        .frame(width: 70, height: 2)
+                        .offset(x: 40, y: y(for: ml) - 1)
+                }
+
+                // Handle on the water line
+                Circle()
+                    .fill(.white)
+                    .overlay(Circle().strokeBorder(Theme.accent, lineWidth: 3))
+                    .overlay(
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(Theme.accent)
+                    )
+                    .frame(width: 26, height: 26)
+                    .offset(x: 130 - 13, y: level - 13)
+            }
+            .frame(width: 150, height: 360, alignment: .topLeading)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let ratio = (emptyY - value.location.y) / (emptyY - fullY)
+                        let raw = Double(ratio) * Double(Self.capacity)
+                        let snapped = Int((raw / Double(Self.step)).rounded()) * Self.step
+                        amount = min(max(snapped, Self.step), Self.capacity)
+                    }
+            )
+            .animation(.interactiveSpring(response: 0.25, dampingFraction: 0.8), value: amount)
+            .accessibilityElement()
+            .accessibilityLabel("Amount")
+            .accessibilityValue(units.amount(amount))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: amount = min(amount + Self.step, Self.capacity)
+                case .decrement: amount = max(amount - Self.step, Self.step)
+                @unknown default: break
+                }
+            }
+        }
+    }
+
+    private func y(for ml: Int) -> CGFloat {
+        emptyY - CGFloat(ml) / CGFloat(Self.capacity) * (emptyY - fullY)
+    }
+}
+
+/// The bottle outline, drawn in a 150 x 360 box.
+private struct BottleShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 150, sy = rect.height / 360
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy) }
+        var path = Path()
+        path.move(to: p(55, 34))
+        path.addLine(to: p(95, 34))
+        path.addLine(to: p(95, 60))
+        path.addQuadCurve(to: p(130, 130), control: p(130, 80))
+        path.addLine(to: p(130, 336))
+        path.addQuadCurve(to: p(110, 356), control: p(130, 356))
+        path.addLine(to: p(40, 356))
+        path.addQuadCurve(to: p(20, 336), control: p(20, 356))
+        path.addLine(to: p(20, 130))
+        path.addQuadCurve(to: p(55, 60), control: p(20, 80))
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct DashedLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return path
     }
 }
 
