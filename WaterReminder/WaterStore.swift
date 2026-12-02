@@ -27,6 +27,12 @@ final class WaterStore: ObservableObject {
         goal = savedGoal > 0 ? savedGoal : 8
         style = FillerStyle(rawValue: Self.defaults.string(forKey: Keys.style) ?? "") ?? .glass
         todayKey = Self.key(for: .now)
+
+        #if DEBUG
+        // Used by the screenshot workflow: launch with `-demoCount 5` to pretend 5 glasses today.
+        let demo = Self.defaults.integer(forKey: "demoCount")
+        if demo > 0 { history[todayKey] = demo }
+        #endif
     }
 
     var count: Int { history[todayKey] ?? 0 }

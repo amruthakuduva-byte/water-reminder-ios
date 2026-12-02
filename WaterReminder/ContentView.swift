@@ -4,7 +4,7 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var store: WaterStore
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showSettings = false
+    @State private var showSettings = UserDefaults.standard.bool(forKey: "demoSettings") // screenshot workflow only
     @State private var pops: [UUID] = []   // the floating "+1"s
     @State private var squish = false
 
