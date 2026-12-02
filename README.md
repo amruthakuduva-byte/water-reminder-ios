@@ -11,7 +11,7 @@ Built with React Native and Expo. (The first SwiftUI version lives on the `swift
 ## Run it on your iPhone (no Xcode needed)
 
 1. Install **Expo Go** from the App Store on your iPhone.
-2. On your Mac, install [Node.js](https://nodejs.org) (the LTS version) if you don't have it.
+2. On your Mac, install [Node.js](https://nodejs.org) version 22 or newer (the LTS button). Check with `node -v`.
 3. In Terminal:
    ```bash
    git clone https://github.com/amruthakuduva-byte/water-reminder-ios.git

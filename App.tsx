@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring } from 'react-native-reanimated';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { DropIcon, SparkleIcon } from './src/components/Icons';
 import { PlusOne } from './src/components/PlusOne';
 import { SettingsSheet } from './src/components/SettingsSheet';
 import { FILLERS } from './src/fillers';
@@ -64,7 +65,7 @@ function MainScreen() {
     water.todayMl === 0
       ? 'Water, tea, coffee: every drink counts'
       : water.reachedGoal
-        ? 'Goal reached. Nicely done ✨'
+        ? 'Goal reached. Nicely done'
         : `About ${glassesLeft} more ${glassesLeft === 1 ? 'glass' : 'glasses'} to go`;
 
   return (
@@ -72,7 +73,10 @@ function MainScreen() {
       <View style={styles.header}>
         <View>
           <Text style={styles.title}>Water</Text>
-          <Text style={styles.subtitle}>{subtitle}</Text>
+          <View style={styles.subtitleRow}>
+            <Text style={styles.subtitle}>{subtitle}</Text>
+            {water.reachedGoal && <SparkleIcon />}
+          </View>
         </View>
         <Pressable
           onPress={() => setShowSettings(true)}
@@ -110,7 +114,10 @@ function MainScreen() {
           <Text style={styles.minusText}>−</Text>
         </Pressable>
         <Pressable onPress={addGlass} style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.85 }]}>
-          <Text style={styles.addText}>💧  Add a drink · {formatAmount(water.glassMl)}</Text>
+          <View style={styles.addRow}>
+            <DropIcon />
+            <Text style={styles.addText}>Add a drink · {formatAmount(water.glassMl)}</Text>
+          </View>
         </Pressable>
       </View>
 
@@ -147,7 +154,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.background, paddingHorizontal: 24 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', paddingTop: 12 },
   title: { fontSize: 34, fontWeight: '800', color: theme.ink, letterSpacing: -0.5 },
-  subtitle: { fontSize: 15, color: theme.grey, marginTop: 4 },
+  subtitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  subtitle: { fontSize: 15, color: theme.grey },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   roundButton: {
     width: 44,
     height: 44,

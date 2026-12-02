@@ -6,9 +6,9 @@ const FIRST_HOUR = 9;
 const LAST_HOUR = 21;
 
 const MESSAGES = [
-  'A little sip? 💧',
+  'A little sip?',
   'Your glass is feeling a bit empty.',
-  'Water break. Your plant says hi 🌱',
+  'Water break. Your plant says hi.',
   'Quick glass of water?',
   "Hydration o'clock.",
 ];
