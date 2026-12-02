@@ -124,14 +124,18 @@ struct AddDrinkSheet: View {
         }
         .padding(.leading, 22)
         .visualEffect { content, proxy in
-            let mid = proxy.frame(in: .named("wheel")).midY
-            let distance = (mid - wheelHeight / 2) / rowHeight   // 0 in the middle, ±1 one row away
-            let away = min(abs(distance), 3)
+            let mid: CGFloat = proxy.frame(in: .named("wheel")).midY
+            let distance: CGFloat = (mid - wheelHeight / 2) / rowHeight   // 0 in the middle, ±1 one row away
+            let away: CGFloat = min(abs(distance), 3)
+            let shift: CGFloat = away * away * 16
+            let angle: Double = Double(distance) * 9
+            let scale: CGFloat = 1 - away * 0.06
+            let fade: Double = 1 - Double(away) * 0.25
             return content
-                .offset(x: away * away * 16)
-                .rotationEffect(.degrees(distance * 9), anchor: .leading)
-                .scaleEffect(1 - away * 0.06, anchor: .leading)
-                .opacity(1 - away * 0.25)
+                .offset(x: shift, y: 0)
+                .rotationEffect(.degrees(angle), anchor: .leading)
+                .scaleEffect(scale, anchor: .leading)
+                .opacity(fade)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
