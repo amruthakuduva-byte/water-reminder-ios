@@ -1,0 +1,79 @@
+import Foundation
+
+/// Keeps track of glasses per day. Everything is saved on this iPhone (UserDefaults).
+/// Each day has its own entry, so "today" starts at zero automatically after midnight.
+final class WaterStore: ObservableObject {
+    private static let defaults = UserDefaults.standard
+    private enum Keys {
+        static let history = "history"
+        static let goal = "goal"
+        static let style = "fillerStyle"
+    }
+
+    /// "2026-12-02" -> number of glasses that day
+    @Published private(set) var history: [String: Int]
+    @Published private(set) var todayKey: String
+
+    @Published var goal: Int {
+        didSet { Self.defaults.set(goal, forKey: Keys.goal) }
+    }
+    @Published var style: FillerStyle {
+        didSet { Self.defaults.set(style.rawValue, forKey: Keys.style) }
+    }
+
+    init() {
+        history = Self.defaults.dictionary(forKey: Keys.history) as? [String: Int] ?? [:]
+        let savedGoal = Self.defaults.integer(forKey: Keys.goal)
+        goal = savedGoal > 0 ? savedGoal : 8
+        style = FillerStyle(rawValue: Self.defaults.string(forKey: Keys.style) ?? "") ?? .glass
+        todayKey = Self.key(for: .now)
+    }
+
+    var count: Int { history[todayKey] ?? 0 }
+    var progress: Double { min(Double(count) / Double(max(goal, 1)), 1) }
+    var reachedGoal: Bool { count >= goal }
+
+    func addGlass() {
+        refreshDay()
+        history[todayKey] = count + 1
+        saveHistory()
+    }
+
+    func removeGlass() {
+        refreshDay()
+        guard count > 0 else { return }
+        history[todayKey] = count - 1
+        saveHistory()
+    }
+
+    /// Call when the app comes back to the screen, so a new day starts fresh.
+    func refreshDay() {
+        let key = Self.key(for: .now)
+        if key != todayKey { todayKey = key }
+    }
+
+    /// The last `days` days, oldest first, for the little history chart.
+    func recentDays(_ days: Int = 7) -> [DayTotal] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        return (0..<days).reversed().compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: -offset, to: today) else { return nil }
+            return DayTotal(date: date, count: history[Self.key(for: date)] ?? 0)
+        }
+    }
+
+    private func saveHistory() {
+        Self.defaults.set(history, forKey: Keys.history)
+    }
+
+    static func key(for date: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+}
+
+struct DayTotal: Identifiable {
+    let date: Date
+    let count: Int
+    var id: Date { date }
+}
