@@ -23,8 +23,7 @@ struct AddDrinkSheet: View {
                 }
                 Spacer()
                 Button("Close") { dismiss() }
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .buttonStyle(.variant(.ghost, size: .sm))
             }
             .foregroundStyle(Theme.ink)
             .padding(.top, 28)
@@ -39,13 +38,9 @@ struct AddDrinkSheet: View {
 
             Button(action: add) {
                 Text("Add \(store.amount(amount)) \(drink.name.lowercased())")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 60)
-                    .background(Theme.ink, in: Capsule())
                     .contentTransition(.numericText())
             }
+            .buttonStyle(.variant(.default, size: .xl, block: true))
             .padding(.bottom, 12)
         }
         .padding(.horizontal, 20)
@@ -77,30 +72,26 @@ struct AddDrinkSheet: View {
                             .overlay(Circle().strokeBorder(.white.opacity(on ? 0.9 : 0), lineWidth: 2))
                             .frame(width: 16, height: 16)
                         Text(item.name)
-                            .font(.system(size: 16, weight: .semibold))
                         Spacer(minLength: 0)
                     }
-                    .foregroundStyle(on ? .white : Theme.ink)
-                    .padding(.horizontal, 14)
-                    .frame(height: 48)
-                    .background(on ? Theme.ink : Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
+                .buttonStyle(.variant(on ? .default : .secondary, size: .lg, block: true))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text("After this")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                Text("\(store.units.big(store.todayMl + amount)) of \(store.units.amount(store.goalMl))")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(Theme.ink)
-                    .contentTransition(.numericText())
+            Card(.filled, size: .sm) {
+                CardContent {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("After this")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Text("\(store.units.big(store.todayMl + amount)) of \(store.units.amount(store.goalMl))")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(Theme.ink)
+                            .contentTransition(.numericText())
+                    }
+                }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .padding(.top, 8)
         }
         .frame(maxWidth: .infinity)

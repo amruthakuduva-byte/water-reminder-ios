@@ -78,11 +78,8 @@ struct ContentView: View {
                 showSettings = true
             } label: {
                 Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 44, height: 44)
-                    .background(.white.opacity(0.75), in: Circle())
             }
+            .buttonStyle(.variant(.secondary, size: .iconLg))
             .accessibilityLabel("Settings")
         }
     }
@@ -109,13 +106,11 @@ struct ContentView: View {
             showAdd = true
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 24, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 64)
-                .background(Theme.ink, in: Circle())
-                .overlay(Circle().strokeBorder(.white, lineWidth: 4))
-                .shadow(color: .black.opacity(0.18), radius: 9, y: 6)
         }
+        .buttonStyle(.variant(.default, size: .iconXl))
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(.white, lineWidth: 4))
+        .shadow(color: .black.opacity(0.18), radius: 9, y: 6)
         .accessibilityLabel("Add a drink")
     }
 
@@ -159,7 +154,8 @@ struct ContentView: View {
                 List {
                     ForEach(store.todaySips) { sip in
                         sipRow(sip)
-                            .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                            .listRowSeparator(.hidden)
                             .listRowBackground(Color.white)
                             .swipeActions {
                                 Button(role: .destructive) {
@@ -185,33 +181,38 @@ struct ContentView: View {
         )
     }
 
+    /// A suiss/ui filled card with a small grey title on top.
     private func statCard<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                content()
+        Card(.filled, size: .sm) {
+            CardContent {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        content()
+                    }
+                    .foregroundStyle(Theme.ink)
+                }
             }
-            .foregroundStyle(Theme.ink)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
+    /// A suiss/ui item: the drink's swatch, what you had, and when.
     private func sipRow(_ sip: Sip) -> some View {
-        HStack(spacing: 12) {
-            DrinkSwatch(drink: sip.drink, size: 40)
-            Text("\(store.units.amount(sip.ml)) \(sip.drink.name.lowercased())")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-            Spacer()
-            Text(sip.date.formatted(date: .omitted, time: .shortened))
-                .font(.system(size: 15))
-                .foregroundStyle(.secondary)
+        Item(.muted, size: .sm) {
+            ItemMedia {
+                DrinkSwatch(drink: sip.drink, size: 36)
+            }
+            ItemContent {
+                ItemTitle(verbatim: "\(store.units.amount(sip.ml)) \(sip.drink.name.lowercased())")
+            }
+            ItemActions {
+                Text(sip.date.formatted(date: .omitted, time: .shortened))
+                    .font(.system(size: 15))
+                    .foregroundStyle(.secondary)
+            }
         }
         .accessibilityElement(children: .combine)
     }
