@@ -9,6 +9,7 @@ final class WaterStore: ObservableObject {
         static let goal = "goalMl"
         static let glass = "glassMl"
         static let style = "fillerStyle"
+        static let units = "units"
     }
 
     /// "2026-12-02" -> millilitres drunk that day
@@ -26,6 +27,10 @@ final class WaterStore: ObservableObject {
     @Published var style: FillerStyle {
         didSet { Self.defaults.set(style.rawValue, forKey: Keys.style) }
     }
+    /// ml/L or oz. Only changes how amounts are shown.
+    @Published var units: Units {
+        didSet { Self.defaults.set(units.rawValue, forKey: Keys.units) }
+    }
 
     init() {
         history = Self.defaults.dictionary(forKey: Keys.history) as? [String: Int] ?? [:]
@@ -34,6 +39,7 @@ final class WaterStore: ObservableObject {
         let savedGlass = Self.defaults.integer(forKey: Keys.glass)
         glassMl = savedGlass > 0 ? savedGlass : 250
         style = FillerStyle(rawValue: Self.defaults.string(forKey: Keys.style) ?? "") ?? .glass
+        units = Units(rawValue: Self.defaults.string(forKey: Keys.units) ?? "") ?? Units.localDefault
         todayKey = Self.key(for: .now)
 
         #if DEBUG
@@ -44,6 +50,9 @@ final class WaterStore: ObservableObject {
     }
 
     var todayMl: Int { history[todayKey] ?? 0 }
+
+    /// "250 ml" or "8 oz", in the units you picked.
+    func amount(_ ml: Int) -> String { units.amount(ml) }
     var progress: Double { min(Double(todayMl) / Double(max(goalMl, 1)), 1) }
     var reachedGoal: Bool { todayMl >= goalMl }
 

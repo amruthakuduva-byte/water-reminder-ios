@@ -19,7 +19,7 @@ struct ContentView: View {
                 store.style.view(progress: store.progress)
                     .animation(.spring(response: 0.6, dampingFraction: 0.62), value: store.progress)
 
-                ForEach(pops, id: \.self) { _ in PlusOne(label: "+\(amount(store.glassMl))") }
+                ForEach(pops, id: \.self) { _ in PlusOne(label: "+\(store.amount(store.glassMl))") }
             }
             .frame(maxWidth: 280, maxHeight: 380)
             .scaleEffect(squish ? 0.95 : 1)
@@ -94,12 +94,12 @@ struct ContentView: View {
 
     private var counter: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(litres(store.todayMl))
+            Text(store.units.big(store.todayMl))
                 .font(.system(size: 56, weight: .bold, design: .rounded))
                 .foregroundStyle(Theme.ink)
                 .contentTransition(.numericText())
                 .animation(.snappy, value: store.todayMl)
-            Text("/ \(litres(store.goalMl)) L")
+            Text("/ \(store.units.big(store.goalMl)) \(store.units.bigUnit)")
                 .font(.system(size: 22, weight: .semibold, design: .rounded))
                 .foregroundStyle(.secondary)
         }
@@ -121,7 +121,7 @@ struct ContentView: View {
             .accessibilityLabel("Undo last drink")
 
             Button(action: addGlass) {
-                Label("Add a drink · \(amount(store.glassMl))", systemImage: "drop.fill")
+                Label("Add a drink · \(store.amount(store.glassMl))", systemImage: "drop.fill")
                     .font(.headline)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)

@@ -1,10 +1,8 @@
 import UserNotifications
 
-/// Gentle local reminders between 9 AM and 9 PM. Nothing leaves the phone.
+/// Gentle local reminders while you're awake: from an hour after you wake up
+/// until an hour before you sleep. Nothing leaves the phone.
 enum Reminders {
-    static let firstHour = 9
-    static let lastHour = 21
-
     private static let messages = [
         "A little sip?",
         "Your glass is feeling a bit empty.",
@@ -26,18 +24,23 @@ enum Reminders {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
 
-        let hours = Array(stride(from: firstHour, through: lastHour, by: max(everyHours, 1)))
-        for (index, hour) in hours.enumerated() {
+        let defaults = UserDefaults.standard
+        let wake = defaults.object(forKey: "wakeMinutes") as? Int ?? DayWindow.defaultWake
+        var sleep = defaults.object(forKey: "sleepMinutes") as? Int ?? DayWindow.defaultSleep
+        if sleep <= wake { sleep += 24 * 60 } // e.g. sleeping after midnight
+
+        let times = Array(stride(from: wake + 60, through: sleep - 60, by: max(everyHours, 1) * 60))
+        for (index, minutes) in times.enumerated() {
             let content = UNMutableNotificationContent()
             content.title = "Water"
             content.body = messages[index % messages.count]
             content.sound = .default
 
             var time = DateComponents()
-            time.hour = hour
-            time.minute = 0
+            time.hour = (minutes / 60) % 24
+            time.minute = minutes % 60
             let trigger = UNCalendarNotificationTrigger(dateMatching: time, repeats: true)
-            center.add(UNNotificationRequest(identifier: "sip-\(hour)", content: content, trigger: trigger))
+            center.add(UNNotificationRequest(identifier: "sip-\(minutes)", content: content, trigger: trigger))
         }
     }
 

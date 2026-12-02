@@ -30,13 +30,3 @@ enum Glasses {
         SuggestedGoal(label: "Typical for men", ml: 3000),
     ]
 }
-
-/// 2200 -> "2.2"
-func litres(_ ml: Int) -> String {
-    String(format: "%.1f", Double(ml) / 1000)
-}
-
-/// 2200 -> "2.2 L", 250 -> "250 ml"
-func amount(_ ml: Int) -> String {
-    ml >= 1000 ? "\(litres(ml)) L" : "\(ml) ml"
-}

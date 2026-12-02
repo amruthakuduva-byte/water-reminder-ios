@@ -7,6 +7,8 @@ struct SettingsSheet: View {
 
     @AppStorage("remindersOn") private var remindersOn = false
     @AppStorage("reminderHours") private var reminderHours = 2
+    @AppStorage("wakeMinutes") private var wakeMinutes = DayWindow.defaultWake
+    @AppStorage("sleepMinutes") private var sleepMinutes = DayWindow.defaultSleep
 
     var body: some View {
         NavigationStack {
@@ -14,7 +16,7 @@ struct SettingsSheet: View {
                 VStack(spacing: 16) {
                     card("Daily goal") {
                         Stepper(value: $store.goalMl, in: 500...6000, step: 100) {
-                            Text("\(litres(store.goalMl)) L a day")
+                            Text("\(store.amount(store.goalMl)) a day")
                                 .font(.body.weight(.semibold))
                         }
                         HStack(spacing: 8) {
@@ -24,7 +26,7 @@ struct SettingsSheet: View {
                                     store.goalMl = goal.ml
                                 } label: {
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(amount(goal.ml))
+                                        Text(store.amount(goal.ml))
                                             .font(.headline)
                                         Text(goal.label)
                                             .font(.caption)
@@ -56,7 +58,7 @@ struct SettingsSheet: View {
                                     Text(glass.name)
                                         .foregroundStyle(Theme.ink)
                                     Spacer()
-                                    Text("\(glass.ml) ml")
+                                    Text(store.amount(glass.ml))
                                         .foregroundStyle(.secondary)
                                         .monospacedDigit()
                                     Image(systemName: "checkmark")
@@ -72,14 +74,22 @@ struct SettingsSheet: View {
                             HStack {
                                 Text("Custom")
                                 Spacer()
-                                Text("\(store.glassMl) ml")
+                                Text(store.amount(store.glassMl))
                                     .foregroundStyle(.secondary)
                                     .monospacedDigit()
                             }
                         }
-                        Text("\(litres(store.goalMl)) L is about \(Int((Double(store.goalMl) / Double(store.glassMl)).rounded(.up))) of your \(store.glassMl) ml glasses.")
+                        Text("\(store.amount(store.goalMl)) is about \(Int((Double(store.goalMl) / Double(store.glassMl)).rounded(.up))) of your \(store.amount(store.glassMl)) glasses.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
+                    }
+
+                    card("Units") {
+                        Picker("Units", selection: $store.units) {
+                            Text("ml and L").tag(Units.metric)
+                            Text("oz").tag(Units.imperial)
+                        }
+                        .pickerStyle(.segmented)
                     }
 
                     card("Look") {
@@ -102,14 +112,16 @@ struct SettingsSheet: View {
                                 Text("3 hours").tag(3)
                             }
                             .pickerStyle(.segmented)
-                            Text("Between 9 AM and 9 PM.")
+                            DatePicker("Wake up", selection: minutesBinding($wakeMinutes), displayedComponents: .hourAndMinute)
+                            DatePicker("Sleep", selection: minutesBinding($sleepMinutes), displayedComponents: .hourAndMinute)
+                            Text("Only while you're awake, never at night.")
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                         }
                     }
 
                     card("Last 7 days") {
-                        HistoryChart(days: store.recentDays(7), goalMl: store.goalMl)
+                        HistoryChart(days: store.recentDays(7), goalMl: store.goalMl, units: store.units)
                     }
 
                     Text("Everything stays on this iPhone.")
@@ -140,10 +152,23 @@ struct SettingsSheet: View {
                 Reminders.disable()
             }
         }
+        .onChange(of: wakeMinutes) {
+            if remindersOn { Reminders.schedule(everyHours: reminderHours) }
+        }
+        .onChange(of: sleepMinutes) {
+            if remindersOn { Reminders.schedule(everyHours: reminderHours) }
+        }
         .onChange(of: reminderHours) {
             if remindersOn { Reminders.schedule(everyHours: reminderHours) }
         }
         .animation(.easeInOut, value: remindersOn)
+    }
+
+    private func minutesBinding(_ minutes: Binding<Int>) -> Binding<Date> {
+        Binding(
+            get: { DayWindow.date(from: minutes.wrappedValue) },
+            set: { minutes.wrappedValue = DayWindow.minutes(from: $0) }
+        )
     }
 
     private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -163,13 +188,14 @@ struct SettingsSheet: View {
 private struct HistoryChart: View {
     let days: [DayTotal]
     let goalMl: Int
+    let units: Units
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
             ForEach(days) { day in
                 let fraction = min(Double(day.ml) / Double(max(goalMl, 1)), 1)
                 VStack(spacing: 6) {
-                    Text(day.ml > 0 ? litres(day.ml) : "–")
+                    Text(day.ml > 0 ? units.big(day.ml) : "–")
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(.secondary)
                     ZStack(alignment: .bottom) {

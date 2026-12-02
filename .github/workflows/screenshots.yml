@@ -55,12 +55,18 @@ jobs:
           }
           # The first launch is slow, so warm up once before taking real shots.
           xcrun simctl launch "$UDID" "$BUNDLE"; sleep 10
-          shot glass-empty  -fillerStyle glass -demoCount 0
-          shot glass-half   -fillerStyle glass -demoCount 4
-          shot glass-full   -fillerStyle glass -demoCount 9
-          shot plant-half   -fillerStyle plant -demoCount 4
-          shot plant-full   -fillerStyle plant -demoCount 9
-          shot settings     -fillerStyle glass -demoCount 5 -demoSettings YES
+          shot onboarding-0-splash    -onboarded NO -units metric -onboardingStep 0
+          shot onboarding-1-units     -onboarded NO -units metric -onboardingStep 1
+          shot onboarding-2-weight    -onboarded NO -units metric -onboardingStep 2
+          shot onboarding-3-climate   -onboarded NO -units metric -onboardingStep 3
+          shot onboarding-4-schedule  -onboarded NO -units metric -onboardingStep 4
+          shot onboarding-5-goal      -onboarded NO -units metric -onboardingStep 5
+          shot onboarding-6-reminders -onboarded NO -units metric -onboardingStep 6
+          shot glass-empty  -onboarded YES -units metric -fillerStyle glass -demoCount 0
+          shot glass-half   -onboarded YES -units metric -fillerStyle glass -demoCount 4
+          shot glass-oz     -onboarded YES -units imperial -fillerStyle glass -demoCount 4
+          shot plant-full   -onboarded YES -units metric -fillerStyle plant -demoCount 9
+          shot settings     -onboarded YES -units metric -fillerStyle glass -demoCount 5 -demoSettings YES
           ls -la screenshots
 
       - uses: actions/upload-artifact@v4
