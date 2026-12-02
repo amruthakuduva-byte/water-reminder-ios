@@ -146,16 +146,11 @@ struct AddDrinkSheet: View {
     private var selectedPill: some View {
         HStack(spacing: 14) {
             DrinkSwatch(drink: drink)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(drink.name)
-                    .font(.system(size: 19, weight: .heavy))
-                    .foregroundStyle(Theme.ink)
-                Text("Usually \(store.amount(store.usual(drink)))")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
+            Text(drink.name)
+                .font(.system(size: 19, weight: .heavy))
+                .foregroundStyle(Theme.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Spacer(minLength: 4)
             HStack(spacing: 4) {
                 stepButton("minus", label: "Less") { amount = max(50, amount - 50) }
