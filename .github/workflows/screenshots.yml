@@ -62,6 +62,8 @@ jobs:
           shot onboarding-4-schedule  -onboarded NO -units metric -onboardingStep 4
           shot onboarding-5-goal      -onboarded NO -units metric -onboardingStep 5
           shot onboarding-6-reminders -onboarded NO -units metric -onboardingStep 6
+          shot onboarding-7-first-drop -onboarded NO -units metric -onboardingStep 7
+          shot onboarding-3-climate-hot -onboarded NO -units metric -climate hot -onboardingStep 3
           shot glass-empty  -onboarded YES -units metric -fillerStyle glass -demoCount 0
           shot glass-half   -onboarded YES -units metric -fillerStyle glass -demoCount 4
           shot glass-oz     -onboarded YES -units imperial -fillerStyle glass -demoCount 4

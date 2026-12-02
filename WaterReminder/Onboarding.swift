@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// First-launch questions, one per screen:
-/// splash → units → weight → climate → wake and sleep → goal → reminders → home.
+/// splash → units → weight → climate → wake and sleep → goal → reminders → first drop → home.
 struct OnboardingView: View {
     @EnvironmentObject private var store: WaterStore
 
@@ -14,7 +14,7 @@ struct OnboardingView: View {
     @AppStorage("reminderHours") private var reminderHours = 2
 
     enum Step: Int, CaseIterable {
-        case splash, units, weight, climate, schedule, goal, reminders
+        case splash, units, weight, climate, schedule, goal, reminders, firstDrop
     }
 
     @State private var step: Step = OnboardingView.startStep
@@ -22,6 +22,7 @@ struct OnboardingView: View {
     @State private var weightKgChoice = 65
     @State private var weightLbChoice = 145
     @State private var goalMl = 2200
+    @State private var loggedFirstDrop = false
 
     private var climate: Climate { Climate(rawValue: climateRaw) ?? .mild }
 
@@ -33,7 +34,7 @@ struct OnboardingView: View {
                     .transition(.opacity)
                     .task {
                         guard !OnboardingView.stayOnSplash else { return }
-                        try? await Task.sleep(for: .seconds(1.4))
+                        try? await Task.sleep(for: .seconds(2.2))
                         go(to: .units)
                     }
             } else {
@@ -137,6 +138,9 @@ struct OnboardingView: View {
                 subtitle: "Warm days mean more sweat, so more water.",
                 primary: ("Next", { go(to: .schedule) })
             ) {
+                DesertScene(sky: climateSky)
+                    .frame(height: 140)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 ForEach(Climate.allCases) { option in
                     OptionCard(
                         symbol: option.symbol,
@@ -196,25 +200,67 @@ struct OnboardingView: View {
 
         case .reminders:
             QuestionPage(
-                title: "Want a gentle nudge?",
-                subtitle: "Every 2 hours between \(DayWindow.label(wakeMinutes + 60)) and \(DayWindow.label(sleepMinutes - 60)). Never at night.",
-                primary: ("Turn on reminders", { turnOnReminders() }),
-                secondary: ("Not now", { finish() })
+                title: "Want a little rain cloud to nudge you?",
+                subtitle: "It drifts by every 2 hours between \(DayWindow.label(wakeMinutes + 60)) and \(DayWindow.label(sleepMinutes - 60)). Never at night.",
+                primary: ("Yes, send the cloud", { turnOnReminders() }),
+                secondary: ("Not now", { go(to: .firstDrop) })
             ) {
-                VStack(spacing: 10) {
-                    Image(systemName: "bell.badge")
-                        .font(.system(size: 44, weight: .regular))
-                        .foregroundStyle(Theme.accent)
-                        .padding(.bottom, 6)
-                    Text("Water")
-                        .font(.headline)
-                    Text("A little sip?")
-                        .foregroundStyle(.secondary)
+                VStack(spacing: 18) {
+                    Image(systemName: "cloud.rain.fill")
+                        .font(.system(size: 52))
+                        .foregroundStyle(Theme.water)
+                    // A preview of what a reminder looks like.
+                    HStack(spacing: 12) {
+                        Image(systemName: "drop.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(Theme.water, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Sip")
+                                .font(.subheadline.weight(.semibold))
+                            Text("A little rain cloud is passing by. Time for a sip?")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(12)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 32)
+                .padding(20)
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
+
+        case .firstDrop:
+            firstDropPage
+        }
+    }
+
+    private var firstDropPage: some View {
+        let primary: (String, () -> Void) = loggedFirstDrop
+            ? ("Go to Sip", { finish() })
+            : ("Log a drink · \(store.amount(store.glassMl))", { logFirstDrop() })
+        let secondary: (String, () -> Void)? = loggedFirstDrop ? nil : ("Skip for now", { finish() })
+        return QuestionPage(
+            title: loggedFirstDrop ? "Look, something's growing" : "Plant your first drop",
+            subtitle: loggedFirstDrop
+                ? "Every drink brings your desert a little more to life."
+                : "Had something to drink today? Log it and watch the desert wake up.",
+            primary: primary,
+            secondary: secondary
+        ) {
+            ZStack(alignment: .top) {
+                DesertScene(sky: .day, wet: loggedFirstDrop, sprout: loggedFirstDrop)
+                if !loggedFirstDrop {
+                    FallingDrop()
+                        .padding(.top, 60)
+                }
+            }
+            .frame(height: 300)
+            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .onTapGesture { if !loggedFirstDrop { logFirstDrop() } }
         }
     }
 
@@ -276,11 +322,25 @@ struct OnboardingView: View {
         step = next
     }
 
+    private var climateSky: DesertScene.Sky {
+        switch climate {
+        case .cool: .fog
+        case .mild: .softSun
+        case .hot: .blazing
+        }
+    }
+
     private func turnOnReminders() {
         Task {
             remindersOn = await Reminders.enable(everyHours: reminderHours)
-            finish()
+            go(to: .firstDrop)
         }
+    }
+
+    private func logFirstDrop() {
+        store.goalMl = goalMl
+        store.addGlass()
+        loggedFirstDrop = true
     }
 
     private func finish() {
@@ -310,28 +370,30 @@ struct OnboardingView: View {
     }
 }
 
-/// The small splash screen.
+/// The small splash screen: a dry desert at dusk, with one drop falling.
 private struct SplashView: View {
     @State private var appeared = false
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "drop.fill")
-                .font(.system(size: 40, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 88, height: 88)
-                .background(Theme.water, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-                .scaleEffect(appeared ? 1 : 0.6)
-            Text("Sip")
-                .font(.system(size: 40, weight: .bold))
-                .foregroundStyle(Theme.ink)
-            Text("Drink a little, often.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        ZStack {
+            DesertScene(sky: .dusk)
+                .ignoresSafeArea()
+            VStack(spacing: 10) {
+                Text("Sip")
+                    .font(.system(size: 48, weight: .bold))
+                    .foregroundStyle(.white)
+                Text("Drink a little, often.")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                FallingDrop()
+                    .padding(.top, 24)
+            }
+            .offset(y: -80)
+            .opacity(appeared ? 1 : 0)
+            .scaleEffect(appeared ? 1 : 0.9)
         }
-        .opacity(appeared ? 1 : 0)
         .onAppear {
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.6)) { appeared = true }
+            withAnimation(.easeOut(duration: 0.8)) { appeared = true }
         }
     }
 }
