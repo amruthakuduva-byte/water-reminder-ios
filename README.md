@@ -3,9 +3,9 @@
 A tiny water reminder. Tap to add a glass and watch it fill up.
 Built with React Native and Expo. (The first SwiftUI version lives on the `swiftui` branch.)
 
-- One screen. Tap the glass (or the button) to add a glass, `−` to undo.
-- Daily goal (default 8), resets every day on its own.
-- Settings sheet: goal, Glass or Plant look, gentle reminders (9 AM to 9 PM), last 7 days.
+- One screen. Tap the glass (or the button) to add a drink, `−` to undo. Every drink counts: water, tea, coffee, milk.
+- Daily goal in litres (default 2.2 L), resets every day on its own.
+- Settings sheet: goal (suggested 2.2 L or 3.0 L), your glass size, Glass or Plant look, gentle reminders (9 AM to 9 PM), last 7 days.
 - Everything is stored on the phone. No accounts, no internet.
 
 ## Run it on your iPhone (no Xcode needed)
@@ -39,6 +39,7 @@ You can also press `w` in Terminal to open it in your browser.
 | Change the "+1" that floats up | `src/components/PlusOne.tsx` | its colour, distance and timing |
 | Change the words on screen | `App.tsx` | `subtitle` |
 | Change reminder messages | `src/reminders.ts` | `MESSAGES` |
+| Add a glass to the list, or change the suggested goals | `src/glasses.ts` | `GLASSES`, `SUGGESTED_GOALS` |
 
 ## Make your own filler (a cat, a fish tank, a balloon…)
 

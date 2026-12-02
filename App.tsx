@@ -7,6 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { PlusOne } from './src/components/PlusOne';
 import { SettingsSheet } from './src/components/SettingsSheet';
 import { FILLERS } from './src/fillers';
+import { formatAmount, litres } from './src/glasses';
 import { useWater, WaterProvider } from './src/store';
 import { theme } from './src/theme';
 
@@ -58,12 +59,13 @@ function MainScreen() {
   }
 
   const Filler = FILLERS[water.filler].Component;
+  const glassesLeft = Math.ceil((water.goalMl - water.todayMl) / water.glassMl);
   const subtitle =
-    water.count === 0
-      ? 'Tap to log your first glass'
+    water.todayMl === 0
+      ? 'Water, tea, coffee: every drink counts'
       : water.reachedGoal
         ? 'Goal reached. Nicely done ✨'
-        : `${water.goal - water.count} more to go today`;
+        : `About ${glassesLeft} more ${glassesLeft === 1 ? 'glass' : 'glasses'} to go`;
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -83,32 +85,32 @@ function MainScreen() {
       </View>
 
       {/* The filler. Tap it to add a glass. */}
-      <Pressable onPress={addGlass} style={styles.fillerArea} accessibilityRole="button" accessibilityLabel="Add a glass">
+      <Pressable onPress={addGlass} style={styles.fillerArea} accessibilityRole="button" accessibilityLabel="Add a drink">
         <Animated.View style={[styles.filler, squishStyle]}>
           <Filler progress={progress} taps={taps} />
           {pops.map((id) => (
-            <PlusOne key={id} />
+            <PlusOne key={id} label={`+${formatAmount(water.glassMl)}`} />
           ))}
         </Animated.View>
       </Pressable>
 
       <View style={styles.counter}>
-        <Text style={styles.count}>{water.count}</Text>
-        <Text style={styles.goal}> / {water.goal}</Text>
+        <Text style={styles.count}>{litres(water.todayMl)}</Text>
+        <Text style={styles.goal}> / {litres(water.goalMl)} L</Text>
       </View>
 
       <View style={styles.buttons}>
         <Pressable
           onPress={water.removeGlass}
-          disabled={water.count === 0}
-          style={[styles.roundButton, styles.minus, water.count === 0 && { opacity: 0.4 }]}
+          disabled={water.todayMl === 0}
+          style={[styles.roundButton, styles.minus, water.todayMl === 0 && { opacity: 0.4 }]}
           accessibilityRole="button"
-          accessibilityLabel="Remove a glass"
+          accessibilityLabel="Undo last drink"
         >
           <Text style={styles.minusText}>−</Text>
         </Pressable>
         <Pressable onPress={addGlass} style={({ pressed }) => [styles.addButton, pressed && { opacity: 0.85 }]}>
-          <Text style={styles.addText}>💧  Add a glass</Text>
+          <Text style={styles.addText}>💧  Add a drink · {formatAmount(water.glassMl)}</Text>
         </Pressable>
       </View>
 

@@ -3,8 +3,8 @@ import { StyleSheet } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { theme } from '../theme';
 
-/** The little "+1" that floats up and fades out after each tap. */
-export function PlusOne() {
+/** The little "+250 ml" that floats up and fades out after each tap. */
+export function PlusOne({ label }: { label: string }) {
   const flight = useSharedValue(0);
 
   useEffect(() => {
@@ -22,11 +22,11 @@ export function PlusOne() {
 
   return (
     <Animated.Text style={[styles.text, style]} pointerEvents="none">
-      +1
+      {label}
     </Animated.Text>
   );
 }
 
 const styles = StyleSheet.create({
-  text: { position: 'absolute', fontSize: 26, fontWeight: '900', color: theme.accent },
+  text: { position: 'absolute', fontSize: 22, fontWeight: '900', color: theme.accent },
 });

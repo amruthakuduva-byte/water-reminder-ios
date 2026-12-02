@@ -7,15 +7,16 @@ import type { FillerName } from './fillers';
 // Each day has its own entry in `history`, so "today" starts at zero after midnight.
 
 type Saved = {
-  history: Record<string, number>; // "2026-12-02" -> glasses that day
-  goal: number;
+  history: Record<string, number>; // "2026-12-02" -> millilitres drunk that day
+  goalMl: number; // daily goal from drinks
+  glassMl: number; // size of your glass: each tap adds this much
   filler: FillerName;
   remindersOn: boolean;
   reminderHours: number;
 };
 
-const DEFAULTS: Saved = { history: {}, goal: 8, filler: 'glass', remindersOn: false, reminderHours: 2 };
-const STORAGE_KEY = 'sip-v1';
+const DEFAULTS: Saved = { history: {}, goalMl: 2200, glassMl: 250, filler: 'glass', remindersOn: false, reminderHours: 2 };
+const STORAGE_KEY = 'sip-v2';
 
 export function dayKey(date: Date) {
   const y = date.getFullYear();
@@ -26,13 +27,13 @@ export function dayKey(date: Date) {
 
 type Water = Saved & {
   loaded: boolean;
-  count: number;
+  todayMl: number;
   progress: number; // 0...1
   reachedGoal: boolean;
   addGlass: () => void;
   removeGlass: () => void;
   update: (changes: Partial<Saved>) => void;
-  recentDays: (days?: number) => { date: Date; count: number }[];
+  recentDays: (days?: number) => { date: Date; ml: number }[];
 };
 
 const WaterContext = createContext<Water | null>(null);
@@ -66,7 +67,7 @@ export function WaterProvider({ children }: { children: ReactNode }) {
     return () => sub.remove();
   }, []);
 
-  const count = saved.history[today] ?? 0;
+  const todayMl = saved.history[today] ?? 0;
 
   const setCount = useCallback(
     (change: (n: number) => number) => {
@@ -81,11 +82,11 @@ export function WaterProvider({ children }: { children: ReactNode }) {
     () => ({
       ...saved,
       loaded,
-      count,
-      progress: Math.min(count / Math.max(saved.goal, 1), 1),
-      reachedGoal: count >= saved.goal,
-      addGlass: () => setCount((n) => n + 1),
-      removeGlass: () => setCount((n) => n - 1),
+      todayMl,
+      progress: Math.min(todayMl / Math.max(saved.goalMl, 1), 1),
+      reachedGoal: todayMl >= saved.goalMl,
+      addGlass: () => setCount((ml) => ml + saved.glassMl),
+      removeGlass: () => setCount((ml) => ml - saved.glassMl),
       update: (changes) => setSaved((s) => ({ ...s, ...changes })),
       recentDays: (days = 7) => {
         const result = [];
@@ -93,12 +94,12 @@ export function WaterProvider({ children }: { children: ReactNode }) {
           const date = new Date();
           date.setHours(12, 0, 0, 0);
           date.setDate(date.getDate() - offset);
-          result.push({ date, count: saved.history[dayKey(date)] ?? 0 });
+          result.push({ date, ml: saved.history[dayKey(date)] ?? 0 });
         }
         return result;
       },
     }),
-    [saved, loaded, count, setCount],
+    [saved, loaded, todayMl, setCount],
   );
 
   return <WaterContext.Provider value={value}>{children}</WaterContext.Provider>;
@@ -120,6 +121,6 @@ function withDemo(data: Saved): Saved {
   return {
     ...data,
     filler: filler === 'plant' || filler === 'glass' ? filler : data.filler,
-    history: demo === null ? data.history : { [dayKey(new Date())]: Number(demo) },
+    history: demo === null ? data.history : { [dayKey(new Date())]: Number(demo) * data.glassMl },
   };
 }

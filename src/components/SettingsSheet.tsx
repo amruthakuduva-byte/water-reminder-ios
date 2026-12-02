@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FILLERS, type FillerName } from '../fillers';
+import { formatAmount, GLASSES, litres, SUGGESTED_GOALS } from '../glasses';
 import { disableReminders, enableReminders, scheduleReminders } from '../reminders';
 import { useWater } from '../store';
 import { theme } from '../theme';
@@ -38,13 +39,55 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
         <ScrollView contentContainerStyle={styles.content}>
           <Card title="Daily goal">
             <View style={styles.row}>
-              <Text style={styles.rowLabel}>{water.goal} glasses</Text>
-              <View style={styles.stepper}>
-                <StepButton label="−" onPress={() => water.update({ goal: Math.max(1, water.goal - 1) })} />
-                <View style={styles.stepDivider} />
-                <StepButton label="+" onPress={() => water.update({ goal: Math.min(20, water.goal + 1) })} />
+              <Text style={styles.rowLabel}>{litres(water.goalMl)} L a day</Text>
+              <Stepper
+                onMinus={() => water.update({ goalMl: Math.max(500, water.goalMl - 100) })}
+                onPlus={() => water.update({ goalMl: Math.min(6000, water.goalMl + 100) })}
+              />
+            </View>
+            <View style={styles.chips}>
+              {SUGGESTED_GOALS.map((goal) => {
+                const selected = goal.ml === water.goalMl;
+                return (
+                  <Pressable
+                    key={goal.ml}
+                    onPress={() => water.update({ goalMl: goal.ml })}
+                    style={[styles.chip, selected && styles.chipSelected]}
+                  >
+                    <Text style={[styles.chipAmount, selected && styles.chipTextSelected]}>{formatAmount(goal.ml)}</Text>
+                    <Text style={[styles.chipLabel, selected && styles.chipTextSelected]}>{goal.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.footnote}>
+              From drinks. Food adds about 20% more. Drink more when it's hot or you exercise. A guide, not medical advice.
+            </Text>
+          </Card>
+
+          <Card title="Your glass">
+            {GLASSES.map((glass) => (
+              <Pressable key={glass.name} onPress={() => water.update({ glassMl: glass.ml })} style={styles.row}>
+                <Text style={styles.glassName}>{glass.name}</Text>
+                <View style={styles.glassRight}>
+                  <Text style={styles.glassSize}>{glass.ml} ml</Text>
+                  <Text style={[styles.check, glass.ml !== water.glassMl && { opacity: 0 }]}>✓</Text>
+                </View>
+              </Pressable>
+            ))}
+            <View style={styles.row}>
+              <Text style={styles.glassName}>Custom</Text>
+              <View style={styles.glassRight}>
+                <Text style={styles.glassSize}>{water.glassMl} ml</Text>
+                <Stepper
+                  onMinus={() => water.update({ glassMl: Math.max(50, water.glassMl - 25) })}
+                  onPlus={() => water.update({ glassMl: Math.min(1500, water.glassMl + 25) })}
+                />
               </View>
             </View>
+            <Text style={styles.footnote}>
+              {litres(water.goalMl)} L is about {Math.ceil(water.goalMl / water.glassMl)} of your {water.glassMl} ml glasses.
+            </Text>
           </Card>
 
           <Card title="Look">
@@ -100,6 +143,16 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+function Stepper({ onMinus, onPlus }: { onMinus: () => void; onPlus: () => void }) {
+  return (
+    <View style={styles.stepper}>
+      <StepButton label="−" onPress={onMinus} />
+      <View style={styles.stepDivider} />
+      <StepButton label="+" onPress={onPlus} />
+    </View>
+  );
+}
+
 function StepButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} style={styles.stepButton} hitSlop={6}>
@@ -144,13 +197,13 @@ function HistoryChart() {
   return (
     <View style={styles.chart}>
       {days.map((day) => {
-        const fraction = Math.min(day.count / Math.max(water.goal, 1), 1);
+        const fraction = Math.min(day.ml / Math.max(water.goalMl, 1), 1);
         const isToday = day.date.toDateString() === todayLabel;
         return (
           <View key={day.date.toISOString()} style={styles.barColumn}>
-            <Text style={styles.barCount}>{day.count}</Text>
+            <Text style={styles.barCount}>{day.ml > 0 ? litres(day.ml) : '–'}</Text>
             <View style={styles.barTrack}>
-              {day.count > 0 && (
+              {day.ml > 0 && (
                 <View
                   style={[
                     styles.barFill,
@@ -184,6 +237,16 @@ const styles = StyleSheet.create({
   stepButton: { width: 46, height: 32, alignItems: 'center', justifyContent: 'center' },
   stepText: { fontSize: 20, fontWeight: '500', color: theme.ink },
   stepDivider: { width: 1, height: 18, backgroundColor: '#C9C9CF' },
+  chips: { flexDirection: 'row', gap: 8 },
+  chip: { flex: 1, backgroundColor: '#FFFFFF', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1.5, borderColor: '#FFFFFF' },
+  chipSelected: { borderColor: theme.accent },
+  chipAmount: { fontSize: 17, fontWeight: '700', color: theme.ink },
+  chipLabel: { fontSize: 12, color: theme.grey, marginTop: 2 },
+  chipTextSelected: { color: theme.accent },
+  glassName: { fontSize: 16, fontWeight: '500', color: theme.ink, paddingVertical: 4 },
+  glassRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  glassSize: { fontSize: 15, color: theme.grey, fontVariant: ['tabular-nums'] },
+  check: { fontSize: 17, fontWeight: '700', color: theme.accent, width: 16 },
   segmented: { flexDirection: 'row', backgroundColor: '#E9E9EE', borderRadius: 10, padding: 2 },
   segment: { flex: 1, paddingVertical: 7, borderRadius: 8, alignItems: 'center' },
   segmentSelected: {
