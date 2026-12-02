@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Goal, look, reminders and the last 7 days, all on one sheet.
+/// Goal, units, reminders and the last 7 days, all on one sheet.
 struct SettingsSheet: View {
     @EnvironmentObject private var store: WaterStore
     @Environment(\.dismiss) private var dismiss
@@ -88,15 +88,6 @@ struct SettingsSheet: View {
                         Picker("Units", selection: $store.units) {
                             Text("ml and L").tag(Units.metric)
                             Text("oz").tag(Units.imperial)
-                        }
-                        .pickerStyle(.segmented)
-                    }
-
-                    card("Look") {
-                        Picker("Look", selection: $store.style) {
-                            ForEach(FillerStyle.allCases) { style in
-                                Text(style.title).tag(style)
-                            }
                         }
                         .pickerStyle(.segmented)
                     }
