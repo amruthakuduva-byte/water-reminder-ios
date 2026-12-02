@@ -1,43 +1,50 @@
 import SwiftUI
 
-/// The one and only screen.
+/// The home screen: a soft water level on top, then a white sheet with what's left and today's sips.
 struct ContentView: View {
     @EnvironmentObject private var store: WaterStore
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showSettings = UserDefaults.standard.bool(forKey: "demoSettings") // screenshot workflow only
-    @State private var pops: [UUID] = []   // the floating "+1"s
-    @State private var squish = false
+    // (These read UserDefaults directly so the screenshot workflow can open a sheet on launch.)
+    @State private var showSettings = UserDefaults.standard.bool(forKey: "demoSettings")
+    @State private var showAdd = UserDefaults.standard.bool(forKey: "demoAdd")
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
+        GeometryReader { geo in
+            let safeTop = geo.safeAreaInsets.top
+            let fullHeight = geo.size.height + safeTop + geo.safeAreaInsets.bottom
+            let sheetTop = max(fullHeight * 0.55, safeTop + 380)
 
-            Spacer(minLength: 16)
+            ZStack(alignment: .top) {
+                WaterLevel(
+                    progress: store.progress,
+                    mix: store.todayMix,
+                    goalMl: store.goalMl,
+                    units: store.units,
+                    goalY: safeTop + 140,
+                    bottomY: sheetTop
+                )
+                .frame(height: sheetTop + 40)
 
-            // The filler. Tap it to add a glass.
-            ZStack {
-                store.style.view(progress: store.progress)
-                    .animation(.spring(response: 0.6, dampingFraction: 0.62), value: store.progress)
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                    Spacer().frame(height: 48)
+                    bigNumber
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 24)
+                .padding(.top, safeTop + 8)
+                .frame(height: sheetTop, alignment: .top)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
-                ForEach(pops, id: \.self) { _ in PlusOne(label: "+\(store.amount(store.glassMl))") }
+                sheet(bottomInset: geo.safeAreaInsets.bottom)
+                    .padding(.top, sheetTop)
+
+                addButton
+                    .padding(.top, sheetTop - 32)
             }
-            .frame(maxWidth: 280, maxHeight: 380)
-            .scaleEffect(squish ? 0.95 : 1)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: addGlass)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel("Add a drink")
-
-            counter
-                .padding(.top, 24)
-
-            Spacer(minLength: 16)
-
-            buttons
+            .frame(width: geo.size.width, height: fullHeight, alignment: .top)
+            .ignoresSafeArea()
         }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.background)
         .sensoryFeedback(.impact(weight: .light), trigger: store.todayMl)
         .sensoryFeedback(.success, trigger: store.reachedGoal) { _, reached in reached }
@@ -45,30 +52,26 @@ struct ContentView: View {
             SettingsSheet()
                 .environmentObject(store)
         }
+        .sheet(isPresented: $showAdd) {
+            AddDrinkSheet()
+                .environmentObject(store)
+        }
         .onChange(of: scenePhase) {
             if scenePhase == .active { store.refreshDay() }
         }
     }
 
-    // MARK: - Pieces
+    // MARK: - Top
 
     private var header: some View {
-        HStack(alignment: .top) {
+        HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Water")
-                    .font(.system(size: 34, weight: .bold))
+                Text("Today")
+                    .font(.system(size: 34, weight: .heavy))
                     .foregroundStyle(Theme.ink)
-                HStack(spacing: 6) {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if store.reachedGoal {
-                        Image(systemName: "sparkle")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.accent)
-                    }
-                }
-                .animation(.easeInOut, value: subtitle)
+                Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                    .font(.body)
+                    .foregroundStyle(Color(red: 0.29, green: 0.29, blue: 0.33))
             }
             Spacer()
             Button {
@@ -78,95 +81,139 @@ struct ContentView: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Theme.ink)
                     .frame(width: 44, height: 44)
-                    .background(Theme.card, in: Circle())
+                    .background(.white.opacity(0.75), in: Circle())
             }
             .accessibilityLabel("Settings")
         }
-        .padding(.top, 12)
     }
 
-    private var subtitle: String {
-        if store.todayMl == 0 { return "Water, tea, coffee: every drink counts" }
-        if store.reachedGoal { return "Goal reached. Nicely done" }
-        let left = Int((Double(store.goalMl - store.todayMl) / Double(store.glassMl)).rounded(.up))
-        return "About \(left) more \(left == 1 ? "glass" : "glasses") to go"
-    }
-
-    private var counter: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(store.units.big(store.todayMl))
-                .font(.system(size: 56, weight: .bold, design: .rounded))
+    private var bigNumber: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(Int((store.progress * 100).rounded()))%")
+                .font(.system(size: 76, weight: .heavy))
+                .kerning(-2)
                 .foregroundStyle(Theme.ink)
                 .contentTransition(.numericText())
                 .animation(.snappy, value: store.todayMl)
-            Text("/ \(store.units.big(store.goalMl)) \(store.units.bigUnit)")
-                .font(.system(size: 22, weight: .semibold, design: .rounded))
+            Text(store.reachedGoal
+                 ? "Goal reached. Nicely done"
+                 : "\(store.units.big(store.todayMl)) of \(store.units.amount(store.goalMl))")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(Color(red: 0.2, green: 0.2, blue: 0.23))
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var addButton: some View {
+        Button {
+            showAdd = true
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 24, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 64, height: 64)
+                .background(Theme.ink, in: Circle())
+                .overlay(Circle().strokeBorder(.white, lineWidth: 4))
+                .shadow(color: .black.opacity(0.18), radius: 9, y: 6)
+        }
+        .accessibilityLabel("Add a drink")
+    }
+
+    // MARK: - Sheet
+
+    private func sheet(bottomInset: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                statCard("To go") {
+                    if store.reachedGoal {
+                        Text("Done")
+                            .font(.system(size: 20, weight: .bold))
+                    } else {
+                        Text(store.units.amount(store.goalMl - store.todayMl))
+                            .font(.system(size: 20, weight: .bold))
+                    }
+                    Text("of \(store.units.amount(store.goalMl))")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+                statCard("Streak") {
+                    Text(store.streak == 1 ? "1 day" : "\(store.streak) days")
+                        .font(.system(size: 20, weight: .bold))
+                }
+            }
+
+            Text("Today's sips")
+                .font(.system(size: 20, weight: .bold))
+                .foregroundStyle(Theme.ink)
+                .padding(.top, 4)
+
+            if store.todaySips.isEmpty {
+                Text(store.todayMl > 0
+                     ? "\(store.units.amount(store.todayMl)) logged earlier today."
+                     : "Nothing yet. Tap + to log your first drink.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+                Spacer(minLength: 0)
+            } else {
+                List {
+                    ForEach(store.todaySips) { sip in
+                        sipRow(sip)
+                            .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                            .listRowBackground(Color.white)
+                            .swipeActions {
+                                Button(role: .destructive) {
+                                    withAnimation { store.remove(sip) }
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 52)
+        .padding(.bottom, bottomInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(
+            UnevenRoundedRectangle(topLeadingRadius: 32, topTrailingRadius: 32, style: .continuous)
+                .fill(Theme.background)
+                .ignoresSafeArea()
+        )
+    }
+
+    private func statCard<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                content()
+            }
+            .foregroundStyle(Theme.ink)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func sipRow(_ sip: Sip) -> some View {
+        HStack(spacing: 12) {
+            DrinkSwatch(drink: sip.drink, size: 40)
+            Text("\(store.units.amount(sip.ml)) \(sip.drink.name.lowercased())")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+            Spacer()
+            Text(sip.date.formatted(date: .omitted, time: .shortened))
+                .font(.system(size: 15))
                 .foregroundStyle(.secondary)
         }
-    }
-
-    private var buttons: some View {
-        HStack(spacing: 12) {
-            Button {
-                store.removeGlass()
-            } label: {
-                Image(systemName: "minus")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 56, height: 56)
-                    .background(Theme.card, in: Circle())
-            }
-            .disabled(store.todayMl == 0)
-            .opacity(store.todayMl == 0 ? 0.4 : 1)
-            .accessibilityLabel("Undo last drink")
-
-            Button(action: addGlass) {
-                Label("Add a drink · \(store.amount(store.glassMl))", systemImage: "drop.fill")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 56)
-                    .background(Theme.ink, in: Capsule())
-            }
-        }
-    }
-
-    // MARK: - Actions
-
-    private func addGlass() {
-        store.addGlass()
-
-        // A quick squish of the filler.
-        withAnimation(.spring(response: 0.18, dampingFraction: 0.5)) { squish = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.45)) { squish = false }
-        }
-
-        // A floating "+1" that cleans itself up.
-        let id = UUID()
-        pops.append(id)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-            pops.removeAll { $0 == id }
-        }
-    }
-}
-
-/// The little "+250 ml" that floats up and fades out after each tap.
-private struct PlusOne: View {
-    let label: String
-    @State private var flying = false
-
-    var body: some View {
-        Text(label)
-            .font(.system(size: 22, weight: .heavy, design: .rounded))
-            .foregroundStyle(Theme.accent)
-            .offset(x: flying ? 18 : 0, y: flying ? -150 : -40)
-            .opacity(flying ? 0 : 1)
-            .scaleEffect(flying ? 1.2 : 0.7)
-            .allowsHitTesting(false)
-            .onAppear {
-                withAnimation(.easeOut(duration: 0.9)) { flying = true }
-            }
+        .accessibilityElement(children: .combine)
     }
 }
 
