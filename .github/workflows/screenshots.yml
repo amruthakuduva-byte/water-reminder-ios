@@ -53,6 +53,8 @@ jobs:
             sleep 5
             xcrun simctl io "$UDID" screenshot "screenshots/$name.png"
           }
+          # The first launch is slow, so warm up once before taking real shots.
+          xcrun simctl launch "$UDID" "$BUNDLE"; sleep 10
           shot glass-empty  -fillerStyle glass -goal 8 -demoCount 0
           shot glass-half   -fillerStyle glass -goal 8 -demoCount 4
           shot glass-full   -fillerStyle glass -goal 8 -demoCount 8
