@@ -121,7 +121,7 @@ struct SettingsSheet: View {
                         .padding(.top, 4)
 
                     // Required by the CC BY licence of the 3D glasses.
-                    Text("3D glasses: “006_ Kitchen Tools_ Glassware Set” by Average3DmodelEnjoyer, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). UI parts from [suiss/ui](https://suiss.app/ui), MIT.")
+                    Text("3D glasses: [006_ Kitchen Tools_ Glassware Set](https://sketchfab.com/3d-models/006--kitchen-tools--glassware-set-4f7ef1647d9e4ecfa91abac36075183b) by Average3DmodelEnjoyer, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). UI parts from [suiss/ui](https://suiss.app/ui), MIT.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .tint(Theme.accent)
