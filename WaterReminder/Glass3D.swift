@@ -53,7 +53,7 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
         super.init()
         scene.background.contents = UIColor.clear
         scene.lightingEnvironment.contents = Self.studioImage()
-        scene.lightingEnvironment.intensity = 1.6
+        scene.lightingEnvironment.intensity = 1.0
 
         let cam = SCNCamera()
         cam.fieldOfView = 24
@@ -77,22 +77,25 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
         fillLight.light?.intensity = 250
         scene.rootNode.addChildNode(fillLight)
 
-        // Clear glass: shiny, mostly see-through, reflections from the studio image.
-        glassMaterial.lightingModel = .physicallyBased
-        glassMaterial.diffuse.contents = UIColor(red: 0.93, green: 0.96, blue: 1.0, alpha: 1)
-        glassMaterial.metalness.contents = 0.0
-        glassMaterial.roughness.contents = 0.04
-        glassMaterial.transparency = 0.22
+        // Clear glass: a light blue-grey tint so it reads on white, see-through,
+        // with the studio image as a reflection that shows mostly at the edges.
+        glassMaterial.lightingModel = .blinn
+        glassMaterial.diffuse.contents = UIColor(red: 0.62, green: 0.70, blue: 0.86, alpha: 1)
+        glassMaterial.specular.contents = UIColor.white
+        glassMaterial.shininess = 0.9
+        glassMaterial.reflective.contents = Self.studioImage()
+        glassMaterial.reflective.intensity = 0.55
+        glassMaterial.fresnelExponent = 1.8
+        glassMaterial.transparency = 0.28
         glassMaterial.transparencyMode = .dualLayer
         glassMaterial.blendMode = .alpha
-        glassMaterial.isDoubleSided = true
+        glassMaterial.isDoubleSided = false
         glassMaterial.writesToDepthBuffer = false
-        glassMaterial.fresnelExponent = 1.6
 
         // The drink: smooth and a little glossy.
-        liquidMaterial.lightingModel = .physicallyBased
-        liquidMaterial.metalness.contents = 0.0
-        liquidMaterial.roughness.contents = 0.18
+        liquidMaterial.lightingModel = .blinn
+        liquidMaterial.specular.contents = UIColor(white: 1, alpha: 0.6)
+        liquidMaterial.shininess = 0.6
         liquidMaterial.isDoubleSided = true
         liquidMaterial.transparency = 0.93
 
@@ -173,13 +176,11 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
         let source = SCNScene(mdlAsset: asset)
         let loaded = SCNNode()
         for child in source.rootNode.childNodes { loaded.addChildNode(child) }
-        let (lo, hi) = Self.bounds(of: loaded)
-        guard hi.y - lo.y > 0.0001 else { return false }
-
-        // Whatever units it loaded in, scale it so it's `model.height` tall like our numbers.
-        let k = model.height / (hi.y - lo.y)
+        // The file is baked to be 3 m tall, base at 0, centred (see Models3D). Scale to our units.
+        guard Self.bounds(of: loaded).1.y > 0.0001 else { return false }
+        let k = model.height / 3
         loaded.scale = SCNVector3(k, k, k)
-        loaded.position = SCNVector3(-(lo.x + hi.x) / 2 * k, -lo.y * k, -(lo.z + hi.z) / 2 * k)
+        loaded.position = SCNVector3Zero
         loaded.enumerateHierarchy { node, _ in
             if let geometry = node.geometry {
                 geometry.materials = Array(repeating: glassMaterial, count: max(geometry.materials.count, 1))
