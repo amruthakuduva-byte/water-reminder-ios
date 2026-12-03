@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { DrinkId } from '../drinks';
 import { frenchGlass } from './models/frenchGlass';
+import { teacup } from './models/teacup';
 import type { Surface } from './physics';
 
 // The glasses, built in code by spinning an outline around the middle (like a potter's wheel),
@@ -321,11 +322,41 @@ export const FRENCH_GLASS: ModelGlass = {
   })(),
 };
 
+let teacupCache: THREE.BufferGeometry | null = null;
+
+/** A clear glass teacup on a saucer (Amrutha's Cup.blend). About 224 tall at this scale. */
+export const TEACUP: ModelGlass = {
+  height: 224,
+  radius: 280, // the saucer (a little less than its real 300, so the cup shows bigger)
+  geometry: () => (teacupCache ??= decodeModel(teacup, 500)),
+  liquid: (() => {
+    // Inside radius up the bowl, measured from the model (height, radius), a little inside the wall.
+    const table = [
+      [20, 44], [25, 92], [30, 96], [35, 103], [40, 106], [50, 118], [60, 124], [70, 134], [80, 140],
+      [95, 150], [110, 153], [130, 162], [150, 165], [170, 168], [190, 170], [210, 172], [222, 173],
+    ];
+    return {
+      floor: 21,
+      full: 206, // just under the rim (the rim is at 224)
+      inner: (y: number) => {
+        const i = table.findIndex(([ty]) => ty >= y);
+        if (i === -1) return table[table.length - 1][1];
+        if (i === 0) return table[0][1];
+        const [ay, ar] = table[i - 1];
+        const [by, br] = table[i];
+        return ar + ((br - ar) * (y - ay)) / (by - ay);
+      },
+    };
+  })(),
+};
+
 export function modelFor(drink: DrinkId): ModelGlass | null {
-  return drink === 'water' || drink === 'sparkling' ? FRENCH_GLASS : null;
+  if (drink === 'water' || drink === 'sparkling') return FRENCH_GLASS;
+  if (drink === 'tea') return TEACUP;
+  return null;
 }
 
-function decodeModel(m: typeof frenchGlass, scale: number) {
+function decodeModel(m: typeof frenchGlass | typeof teacup, scale: number) {
   const q = new Uint16Array(base64ToBytes(m.positions).buffer);
   const nq = new Int8Array(base64ToBytes(m.normals).buffer);
   const idxBytes = base64ToBytes(m.indices).buffer;

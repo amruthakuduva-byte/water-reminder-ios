@@ -56,7 +56,15 @@ The water glass is "French Water Glass" by deadlygeek
 CC BY 4.0, credited in Settings). It was converted from USDZ to glTF: `assets/models/glass-french.glb`.
 The app reads a packed copy of it (`src/three/models/frenchGlass.ts`) so it loads instantly in Expo Go
 without reading files. To swap in another model: `python3 scripts/pack-model.py my.glb src/three/models/frenchGlass.ts out.glb`
-(needs `pip install trimesh numpy scipy networkx`). The other glasses are drawn in code.
+(needs `pip install trimesh numpy scipy networkx`).
+
+The tea cup and saucer come from Amrutha's `Cup.blend`. It was exported from Blender (cup and saucer
+only, simplified to about 27k triangles) to `assets/models/teacup.glb`, then packed into
+`src/three/models/teacup.ts` the same way:
+`python3 scripts/pack-model.py assets/models/teacup.glb src/three/models/teacup.ts out.glb teacup "credit" "source"`.
+Its inside shape (for the tea) is the table in `TEACUP` in `src/three/glassShapes.ts`.
+
+The other glasses are drawn in code.
 
 ## Putting it on the App Store later
 
