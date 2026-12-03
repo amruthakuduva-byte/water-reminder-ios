@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Add a drink: drag on the 3D glass to pour how much you had, pick the drink on the right, tap Add.
+/// Add a drink: drag on the glass to pour how much you had, pick the drink on the right, tap Add.
 struct AddDrinkSheet: View {
     @EnvironmentObject private var store: WaterStore
     @Environment(\.dismiss) private var dismiss

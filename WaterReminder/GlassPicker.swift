@@ -1,9 +1,6 @@
 import SwiftUI
-import SceneKit
-import ModelIO
-import SceneKit.ModelIO
 
-/// The 3D glass for the picked drink. Drag up or down on it to pour more or less.
+/// The glass for the picked drink. Drag up or down on it to pour more or less.
 struct GlassPicker: View {
     @Binding var amount: Int
     let drink: Drink
@@ -16,21 +13,29 @@ struct GlassPicker: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            GlassView(drink: drink, fill: Double(amount) / Double(Self.capacity))
-                .frame(width: 170, height: 300)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            let start = dragStart ?? amount
-                            if dragStart == nil { dragStart = start }
-                            // About 280 pt of drag covers the whole glass.
-                            let raw = Double(start) - Double(value.translation.height) * Double(Self.capacity) / 280
-                            let snapped = Int((raw / Double(Self.step)).rounded()) * Self.step
-                            amount = min(max(snapped, Self.step), Self.capacity)
-                        }
-                        .onEnded { _ in dragStart = nil }
-                )
+            ZStack {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(LinearGradient(colors: [Color(red: 0.86, green: 0.88, blue: 0.92),
+                                                  Color(red: 0.92, green: 0.93, blue: 0.95)],
+                                         startPoint: .top, endPoint: .bottom))
+                LiquidGlass(drink: drink, fill: Double(amount) / Double(Self.capacity))
+                    .id(drink)
+                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
+            }
+            .frame(width: 170, height: 300)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let start = dragStart ?? amount
+                        if dragStart == nil { dragStart = start }
+                        // About 260 pt of drag covers the whole glass.
+                        let raw = Double(start) - Double(value.translation.height) * Double(Self.capacity) / 260
+                        let snapped = Int((raw / Double(Self.step)).rounded()) * Self.step
+                        amount = min(max(snapped, Self.step), Self.capacity)
+                    }
+                    .onEnded { _ in dragStart = nil }
+            )
 
             Text(units.amount(amount))
                 .font(.system(size: 17, weight: .bold))
@@ -59,211 +64,316 @@ struct GlassPicker: View {
     }
 }
 
-/// Where the drink sits inside each glass model, in the model's own units (base at 0).
-/// Models: "006_ Kitchen Tools_ Glassware Set" by Average3DmodelEnjoyer, CC Attribution (credited in Settings).
-struct GlassModel: Equatable {
-    let file: String
-    let height: Float      // outer height of the glass
-    let outer: Float       // outer radius, used to frame the glass
-    let floor: Float       // top of the thick glass bottom
-    let top: Float         // highest the drink goes
-    let rBottom: Float     // inside radius at the floor
-    let rTop: Float        // inside radius at `top`
+// MARK: - Glass shapes
+
+/// A round glass seen slightly from above, described by its outline.
+/// Everything is in a 170 x 300 design box and scaled to fit.
+struct GlassProfile {
+    var cx: CGFloat = 85
+    let top: CGFloat            // y of the rim
+    let bottom: CGFloat         // y of the very bottom
+    let floor: CGFloat          // y where the drink sits (top of the thick base, or bottom of a bowl)
+    let wall: CGFloat           // glass thickness
+    let radius: (CGFloat) -> CGFloat   // outer radius at a given y
+    var handle: ClosedRange<CGFloat>? = nil   // a mug handle on the right
+    var bubbles = 0
+
+    /// How much an ellipse is squashed, i.e. how far above the glass we look from.
+    static let tilt: CGFloat = 0.17
+
+    var fullY: CGFloat { top + 12 }   // the highest the drink goes
 }
 
 extension Drink {
-    var glass: GlassModel {
+    var profile: GlassProfile {
         switch self {
-        case .water, .sparkling:
-            GlassModel(file: "glass-water", height: 13.5, outer: 3.0, floor: 1.8, top: 12.8, rBottom: 2.65, rTop: 2.8)
+        case .water:
+            GlassProfile(top: 34, bottom: 272, floor: 248, wall: 3,
+                         radius: { y in 40 + 6 * (1 - (y - 34) / 238) }, bubbles: 6)
+        case .sparkling:
+            GlassProfile(top: 34, bottom: 272, floor: 248, wall: 3,
+                         radius: { y in 40 + 6 * (1 - (y - 34) / 238) }, bubbles: 18)
         case .milk:
-            GlassModel(file: "glass-milk", height: 16.5, outer: 3.0, floor: 2.2, top: 15.8, rBottom: 2.6, rTop: 2.8)
+            GlassProfile(top: 24, bottom: 276, floor: 254, wall: 3,
+                         radius: { y in 33 + 4 * (1 - (y - 24) / 252) })
         case .juice, .smoothie:
-            GlassModel(file: "glass-juice", height: 10.25, outer: 4.0, floor: 2.0, top: 9.6, rBottom: 3.0, rTop: 3.75)
+            // A stemmed glass, like a spritz glass.
+            GlassProfile(top: 46, bottom: 280, floor: 184, wall: 2.5, radius: { y in
+                if y <= 190 {
+                    let t = (y - 46) / 144
+                    return 6 + 52 * sqrt(max(0, 1 - pow(t, 4))) * (0.9 + 0.14 * t)
+                } else if y <= 264 {
+                    return 5
+                } else {
+                    return 5 + 38 * sqrt((y - 264) / 16)
+                }
+            }, bubbles: self == .juice ? 4 : 0)
         case .tea:
-            GlassModel(file: "glass-tea", height: 5.5, outer: 5.5, floor: 0.8, top: 5.0, rBottom: 3.9, rTop: 4.2)
+            GlassProfile(cx: 76, top: 150, bottom: 238, floor: 228, wall: 3,
+                         radius: { y in
+                             let t = (y - 150) / 88
+                             return 46 + 18 * (1 - t * t)
+                         }, handle: 166...208)
         case .coffee:
-            GlassModel(file: "glass-coffee", height: 6.63, outer: 4.5, floor: 1.5, top: 6.1, rBottom: 3.6, rTop: 4.45)
+            GlassProfile(cx: 76, top: 116, bottom: 244, floor: 232, wall: 4.5,
+                         radius: { y in 50 - 3 * (y - 116) / 128 }, handle: 138...214)
         }
     }
 }
 
-/// A SceneKit view with a clear background, so the glass sits right on the sheet.
-struct GlassView: UIViewRepresentable {
+// MARK: - The animated glass
+
+/// Draws the glass and the drink every frame. The drink level springs to the
+/// amount, sloshes when it changes, and its surface always ripples a little.
+struct LiquidGlass: View {
     let drink: Drink
-    let fill: Double   // 0...1
+    let fill: Double
 
-    func makeCoordinator() -> GlassScene { GlassScene() }
+    @State private var sim = Slosh()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    func makeUIView(context: Context) -> SCNView {
-        let view = SCNView()
-        view.backgroundColor = .clear
-        view.scene = context.coordinator.scene
-        view.pointOfView = context.coordinator.camera
-        view.antialiasingMode = .multisampling4X
-        view.isPlaying = true
-        view.isUserInteractionEnabled = false
-        context.coordinator.show(drink, fill: fill)
-        return view
+    var body: some View {
+        TimelineView(.animation(paused: false)) { timeline in
+            Canvas { context, size in
+                let now = timeline.date.timeIntervalSinceReferenceDate
+                let state = sim.step(to: fill, at: now, calm: reduceMotion)
+                draw(in: context, size: size, level: state.level, tilt: state.tilt,
+                     ripple: state.ripple, time: reduceMotion ? 0 : now)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
-    func updateUIView(_ view: SCNView, context: Context) {
-        context.coordinator.show(drink, fill: fill)
+    private func draw(in ctx: GraphicsContext, size: CGSize, level fillLevel: Double,
+                      tilt: Double, ripple: Double, time: Double) {
+        let p = drink.profile
+        let s = min(size.width / 170, size.height / 300)
+        var ctx = ctx
+        ctx.translateBy(x: (size.width - 170 * s) / 2, y: (size.height - 300 * s) / 2)
+        ctx.scaleBy(x: s, y: s)
+
+        let e = GlassProfile.tilt
+        let cx = p.cx
+
+        func point(_ y: CGFloat, _ r: CGFloat, _ angle: CGFloat) -> CGPoint {
+            CGPoint(x: cx + r * cos(angle), y: y + r * e * sin(angle))
+        }
+
+        // The outline of the whole glass: rim back, right side, bottom front, left side.
+        let outline: Path = {
+            var path = Path()
+            let rTop = p.radius(p.top)
+            path.move(to: point(p.top, rTop, .pi))
+            for i in 1...24 { path.addLine(to: point(p.top, rTop, .pi + .pi * CGFloat(i) / 24)) }
+            for i in 0...48 {
+                let y = p.top + (p.bottom - p.top) * CGFloat(i) / 48
+                path.addLine(to: CGPoint(x: cx + p.radius(y), y: y))
+            }
+            let rBottom = p.radius(p.bottom)
+            for i in 0...24 { path.addLine(to: point(p.bottom, rBottom, .pi * CGFloat(i) / 24)) }
+            for i in 0...48 {
+                let y = p.bottom - (p.bottom - p.top) * CGFloat(i) / 48
+                path.addLine(to: CGPoint(x: cx - p.radius(y), y: y))
+            }
+            path.closeSubpath()
+            return path
+        }()
+
+        func inner(_ y: CGFloat) -> CGFloat { max(p.radius(y) - p.wall, 1) }
+
+        // The drink's surface, with ripples and a tilt when it sloshes.
+        let surfaceY = p.floor - CGFloat(fillLevel) * (p.floor - p.fullY)
+        let rSurface = inner(surfaceY)
+        func wave(_ angle: CGFloat) -> CGFloat {
+            let t = CGFloat(time)
+            return CGFloat(tilt) * rSurface * cos(angle)
+                + CGFloat(ripple) * (0.6 * sin(3 * angle + t * 2.4) + 0.4 * sin(5 * angle - t * 3.1))
+        }
+        func surfacePoint(_ angle: CGFloat) -> CGPoint {
+            CGPoint(x: cx + rSurface * cos(angle), y: surfaceY + rSurface * e * sin(angle) + wave(angle))
+        }
+
+        // The body of the drink: surface back edge, sides down to the floor, floor front edge.
+        let liquid: Path = {
+            var path = Path()
+            path.move(to: surfacePoint(.pi))
+            for i in 1...36 { path.addLine(to: surfacePoint(.pi + .pi * CGFloat(i) / 36)) }
+            let steps = 30
+            for i in 0...steps {
+                let y = surfaceY + (p.floor - surfaceY) * CGFloat(i) / CGFloat(steps)
+                path.addLine(to: CGPoint(x: cx + inner(y), y: y))
+            }
+            let rFloor = inner(p.floor)
+            for i in 0...24 { path.addLine(to: point(p.floor, rFloor, .pi * CGFloat(i) / 24)) }
+            for i in 0...steps {
+                let y = p.floor - (p.floor - surfaceY) * CGFloat(i) / CGFloat(steps)
+                path.addLine(to: CGPoint(x: cx - inner(y), y: y))
+            }
+            path.closeSubpath()
+            return path
+        }()
+
+        let surface: Path = {
+            var path = Path()
+            path.move(to: surfacePoint(0))
+            for i in 1...72 { path.addLine(to: surfacePoint(2 * .pi * CGFloat(i) / 72)) }
+            path.closeSubpath()
+            return path
+        }()
+
+        // 1. A soft shadow under the glass.
+        let rBottom = p.radius(p.bottom)
+        var shadow = ctx
+        shadow.addFilter(.blur(radius: 6))
+        shadow.fill(Path(ellipseIn: CGRect(x: cx - rBottom * 1.15, y: p.bottom - rBottom * e * 0.6,
+                                           width: rBottom * 2.3, height: rBottom * e * 2.4)),
+                    with: .color(.black.opacity(0.16)))
+
+        // 2. The handle, behind the glass.
+        if let handle = p.handle {
+            let r = p.radius(handle.lowerBound)
+            let rect = CGRect(x: cx + r - 10, y: handle.lowerBound, width: 34, height: handle.upperBound - handle.lowerBound)
+            let ring = Path(roundedRect: rect, cornerRadius: 16)
+            ctx.stroke(ring, with: .color(.white.opacity(0.55)), lineWidth: 8)
+            ctx.stroke(ring.strokedPath(StrokeStyle(lineWidth: 8)), with: .color(.white.opacity(0.9)), lineWidth: 0.8)
+            ctx.stroke(ring.strokedPath(StrokeStyle(lineWidth: 8)), with: .color(Color(red: 0.45, green: 0.5, blue: 0.6).opacity(0.2)), lineWidth: 0.5)
+        }
+
+        // 3. The glass itself: see-through, a bit brighter and darker at the edges like real glass.
+        let rTop = p.radius(p.top)
+        ctx.fill(outline, with: .linearGradient(
+            Gradient(stops: [
+                .init(color: .white.opacity(0.55), location: 0),
+                .init(color: .white.opacity(0.14), location: 0.16),
+                .init(color: .white.opacity(0.06), location: 0.5),
+                .init(color: .white.opacity(0.14), location: 0.84),
+                .init(color: .white.opacity(0.5), location: 1),
+            ]),
+            startPoint: CGPoint(x: cx - rTop - 4, y: 0), endPoint: CGPoint(x: cx + rTop + 4, y: 0)))
+
+        // 4. The drink.
+        let color = drink.color
+        let soft = drink.soft
+        ctx.fill(liquid, with: .linearGradient(
+            Gradient(stops: [
+                .init(color: color, location: 0),
+                .init(color: soft, location: 0.38),
+                .init(color: soft, location: 0.5),
+                .init(color: color, location: 1),
+            ]),
+            startPoint: CGPoint(x: cx - rSurface, y: 0), endPoint: CGPoint(x: cx + rSurface, y: 0)))
+        // Deeper colour toward the bottom.
+        ctx.fill(liquid, with: .linearGradient(
+            Gradient(colors: [.clear, color.opacity(0.55)]),
+            startPoint: CGPoint(x: 0, y: surfaceY), endPoint: CGPoint(x: 0, y: p.floor)))
+
+        // A soft glow inside the drink.
+        var glow = ctx
+        glow.clip(to: liquid)
+        glow.addFilter(.blur(radius: 14))
+        glow.fill(Path(ellipseIn: CGRect(x: cx - rSurface * 0.55, y: surfaceY + (p.floor - surfaceY) * 0.15,
+                                         width: rSurface * 0.9, height: max((p.floor - surfaceY) * 0.6, 4))),
+                  with: .color(.white.opacity(0.35)))
+
+        // Bubbles rising.
+        if p.bubbles > 0, p.floor - surfaceY > 12 {
+            var fizz = ctx
+            fizz.clip(to: liquid)
+            for i in 0..<p.bubbles {
+                let seed = Double(i) * 0.6180339
+                let speed = 0.12 + (seed.truncatingRemainder(dividingBy: 0.27))
+                let progress = (time * speed + seed).truncatingRemainder(dividingBy: 1)
+                let x = cx + rSurface * CGFloat(((seed * 7.3).truncatingRemainder(dividingBy: 1.6)) - 0.8)
+                    + 2 * CGFloat(sin(time * 2 + seed * 10))
+                let y = p.floor - CGFloat(progress) * (p.floor - surfaceY)
+                let r = 1.2 + CGFloat((seed * 3.1).truncatingRemainder(dividingBy: 1.6))
+                fizz.stroke(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)),
+                            with: .color(.white.opacity(0.75)), lineWidth: 0.8)
+            }
+        }
+
+        // The top of the drink, lighter, with a bright edge.
+        ctx.fill(surface, with: .linearGradient(
+            Gradient(colors: [soft.opacity(0.95), Color.white.opacity(0.55)]),
+            startPoint: CGPoint(x: cx, y: surfaceY - rSurface * e), endPoint: CGPoint(x: cx, y: surfaceY + rSurface * e)))
+        ctx.fill(surface, with: .color(soft.opacity(0.35)))
+        ctx.stroke(surface, with: .color(.white.opacity(0.7)), lineWidth: 1)
+
+        // 5. The thick glass base.
+        do {
+            let rFloor = p.radius(p.floor)
+            let base = Path(ellipseIn: CGRect(x: cx - rFloor + 2, y: p.floor - rFloor * e,
+                                              width: 2 * (rFloor - 2), height: 2 * rFloor * e))
+            ctx.stroke(base, with: .color(.white.opacity(0.55)), lineWidth: 1.2)
+        }
+
+        // 6. Light streaks on the front of the glass.
+        var shine = ctx
+        shine.clip(to: outline)
+        shine.addFilter(.blur(radius: 1.6))
+        let streakBottom = min(p.floor, p.bottom) - 8
+        shine.fill(Path(roundedRect: CGRect(x: cx - rTop * 0.62, y: p.top + 10,
+                                            width: max(rTop * 0.13, 5), height: streakBottom - p.top - 14),
+                        cornerRadius: 4),
+                   with: .color(.white.opacity(0.7)))
+        shine.fill(Path(roundedRect: CGRect(x: cx + rTop * 0.58, y: p.top + 14,
+                                            width: max(rTop * 0.05, 2.5), height: (streakBottom - p.top) * 0.75),
+                        cornerRadius: 2),
+                   with: .color(.white.opacity(0.65)))
+
+        // 7. Edges: the outline and the rim.
+        ctx.stroke(outline, with: .color(.white.opacity(0.85)), lineWidth: 1.2)
+        ctx.stroke(outline, with: .color(Color(red: 0.45, green: 0.5, blue: 0.6).opacity(0.18)), lineWidth: 0.6)
+        let rim = Path(ellipseIn: CGRect(x: cx - rTop, y: p.top - rTop * e, width: 2 * rTop, height: 2 * rTop * e))
+        ctx.stroke(rim, with: .color(.white.opacity(0.95)), lineWidth: 1.6)
+        let rInnerTop = inner(p.top)
+        let innerRim = Path(ellipseIn: CGRect(x: cx - rInnerTop, y: p.top - rInnerTop * e,
+                                              width: 2 * rInnerTop, height: 2 * rInnerTop * e))
+        ctx.stroke(innerRim, with: .color(.white.opacity(0.45)), lineWidth: 0.8)
     }
 }
 
-/// Holds the glass, the drink inside it, a camera and soft lights.
-final class GlassScene {
-    let scene = SCNScene()
-    let camera = SCNNode()
+/// A tiny physics step: the level springs toward the target, and quick changes
+/// make the surface tilt and wobble before it settles.
+final class Slosh {
+    private var level: Double = -1
+    private var velocity: Double = 0
+    private var tilt: Double = 0
+    private var tiltVelocity: Double = 0
+    private var last: Double = 0
 
-    private let holder = SCNNode()
-    private var glassNode: SCNNode?
-    private let drinkContainer = SCNNode()
-    private let liquid = SCNNode()
-    private let cone = SCNCone(topRadius: 1, bottomRadius: 1, height: 1)
-    private var model: GlassModel?
-    private var lastFill: Double = -1
+    func step(to target: Double, at now: Double, calm: Bool) -> (level: Double, tilt: Double, ripple: Double) {
+        if level < 0 || calm {
+            level = target
+            last = now
+            return (target, 0, calm ? 0 : 0.8)
+        }
+        let dt = min(max(now - last, 0), 1.0 / 30)
+        last = now
 
-    init() {
-        scene.background.contents = UIColor.clear
+        // Level: a soft spring.
+        let k = 70.0, c = 13.0
+        let accel = k * (target - level) - c * velocity
+        velocity += accel * dt
+        level += velocity * dt
 
-        let cam = SCNCamera()
-        cam.fieldOfView = 26
-        cam.zNear = 0.05
-        camera.camera = cam
-        camera.position = SCNVector3(0, 0.55, 3.1)
-        camera.look(at: SCNVector3(0, -0.02, 0))
-        scene.rootNode.addChildNode(camera)
+        // Tilt: pushed by the pour, then wobbles back to flat.
+        let kt = 110.0, ct = 3.2
+        let tiltAccel = -kt * tilt - ct * tiltVelocity - accel * 0.012
+        tiltVelocity += tiltAccel * dt
+        tilt = min(max(tilt + tiltVelocity * dt, -0.22), 0.22)
 
-        let ambient = SCNNode()
-        ambient.light = SCNLight()
-        ambient.light?.type = .ambient
-        ambient.light?.intensity = 650
-        scene.rootNode.addChildNode(ambient)
-
-        let key = SCNNode()
-        key.light = SCNLight()
-        key.light?.type = .directional
-        key.light?.intensity = 900
-        key.eulerAngles = SCNVector3(-0.9, 0.5, 0)
-        scene.rootNode.addChildNode(key)
-
-        let drinkMaterial = SCNMaterial()
-        drinkMaterial.lightingModel = .blinn
-        drinkMaterial.specular.contents = UIColor(white: 1, alpha: 0.35)
-        drinkMaterial.shininess = 0.4
-        cone.radialSegmentCount = 48
-        cone.materials = [drinkMaterial]
-        liquid.geometry = cone
-        liquid.renderingOrder = 0
-        drinkContainer.addChildNode(liquid)
-
-        scene.rootNode.addChildNode(holder)
+        let ripple = 0.8 + min(abs(tiltVelocity) * 1.6, 3.5)
+        return (min(max(level, 0), 1.02), tilt, ripple)
     }
+}
 
-    func show(_ drink: Drink, fill: Double) {
-        let next = drink.glass
-        if next != model {
-            load(next)
-            lastFill = -1
+#Preview {
+    HStack {
+        ForEach([Drink.water, .juice, .coffee], id: \.self) { drink in
+            LiquidGlass(drink: drink, fill: 0.6)
+                .frame(width: 120, height: 220)
+                .background(Color(red: 0.88, green: 0.9, blue: 0.93))
         }
-        cone.firstMaterial?.diffuse.contents = UIColor(drink.color)
-        setFill(min(max(fill, 0), 1), animated: lastFill >= 0)
-    }
-
-    private func load(_ m: GlassModel) {
-        glassNode?.removeFromParentNode()
-        drinkContainer.removeFromParentNode()
-        model = m
-
-        // Load through Model I/O, which reads USDZ more reliably than SCNScene(url:).
-        let glass = SCNNode()
-        if let url = Bundle.main.url(forResource: m.file, withExtension: "usdz") {
-            let asset = MDLAsset(url: url)
-            asset.loadTextures()
-            let source = SCNScene(mdlAsset: asset)
-            for child in source.rootNode.childNodes { glass.addChildNode(child) }
-        }
-
-        // Measure what was loaded; the units can differ, so scale by its real height.
-        var (lo, hi) = Self.bounds(of: glass)
-        if hi.y - lo.y < 0.0001 {
-            // The model didn't load: draw a simple see-through glass instead.
-            let tube = SCNTube(innerRadius: CGFloat(m.rTop), outerRadius: CGFloat(m.outer), height: CGFloat(m.height))
-            let fallback = SCNNode(geometry: tube)
-            fallback.position = SCNVector3(0, m.height / 2, 0)
-            glass.addChildNode(fallback)
-            (lo, hi) = Self.bounds(of: glass)
-        }
-        let k = max(hi.y - lo.y, 0.0001) / m.height
-        glass.position = SCNVector3(-(lo.x + hi.x) / 2, -lo.y, -(lo.z + hi.z) / 2)
-
-        let material = SCNMaterial()
-        material.lightingModel = .blinn
-        // A blue-grey tint, see-through, so it shows up on the white sheet.
-        material.diffuse.contents = UIColor(red: 0.58, green: 0.68, blue: 0.88, alpha: 1)
-        material.transparency = 0.38
-        material.specular.contents = UIColor.white
-        material.shininess = 0.8
-        material.transparencyMode = .dualLayer
-        material.blendMode = .alpha
-        material.writesToDepthBuffer = false
-        glass.enumerateHierarchy { node, _ in
-            if let geometry = node.geometry {
-                geometry.materials = Array(repeating: material, count: max(geometry.materials.count, 1))
-            }
-            node.renderingOrder = 10
-        }
-
-        // Fit the glass into a 1 x 1 box in the middle of the view.
-        let s = 1 / (k * max(m.height, 2 * m.outer * 0.95))
-        holder.scale = SCNVector3(s, s, s)
-        holder.position = SCNVector3(0, -0.5 * k * m.height * s, 0)
-
-        // A slow, gentle sway so it reads as a real object. The drink sways with the glass.
-        let swing = SCNNode()
-        swing.addChildNode(glass)
-        drinkContainer.scale = SCNVector3(k, k, k)
-        swing.addChildNode(drinkContainer)
-        let left = SCNAction.rotateTo(x: 0, y: -0.6, z: 0, duration: 2.6, usesShortestUnitArc: true)
-        let right = SCNAction.rotateTo(x: 0, y: 0.6, z: 0, duration: 2.6, usesShortestUnitArc: true)
-        left.timingMode = .easeInEaseOut
-        right.timingMode = .easeInEaseOut
-        swing.runAction(.repeatForever(.sequence([left, right])))
-        holder.addChildNode(swing)
-        glassNode = swing
-    }
-
-    /// The box around every mesh under `root`, in `root`'s own space.
-    private static func bounds(of root: SCNNode) -> (SCNVector3, SCNVector3) {
-        var lo = SCNVector3(Float.greatestFiniteMagnitude, Float.greatestFiniteMagnitude, Float.greatestFiniteMagnitude)
-        var hi = SCNVector3(-Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude)
-        var found = false
-        root.enumerateHierarchy { node, _ in
-            guard node.geometry != nil else { return }
-            let (a, b) = node.boundingBox
-            for x in [a.x, b.x] { for y in [a.y, b.y] { for z in [a.z, b.z] {
-                let p = node.convertPosition(SCNVector3(x, y, z), to: root)
-                lo = SCNVector3(min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z))
-                hi = SCNVector3(max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z))
-                found = true
-            } } }
-        }
-        return found ? (lo, hi) : (SCNVector3Zero, SCNVector3Zero)
-    }
-
-    private func setFill(_ fill: Double, animated: Bool) {
-        guard let m = model else { return }
-        lastFill = fill
-        let f = Float(fill)
-        let height = max((m.top - m.floor) * f, 0.01)
-        SCNTransaction.begin()
-        SCNTransaction.animationDuration = animated ? 0.25 : 0
-        cone.bottomRadius = CGFloat(m.rBottom)
-        cone.topRadius = CGFloat(m.rBottom + (m.rTop - m.rBottom) * f)
-        cone.height = CGFloat(height)
-        liquid.position = SCNVector3(0, m.floor + height / 2, 0)
-        SCNTransaction.commit()
     }
 }
