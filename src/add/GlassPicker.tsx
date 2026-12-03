@@ -102,7 +102,7 @@ export function GlassPicker({
         </Svg>
       )}
       <View style={[StyleSheet.absoluteFill, { top: 12, bottom: 12 }]} pointerEvents="none">
-        <Glass3D key={drink} drink={drink} control={control} onProblem={setProblem} />
+        <Glass3D drink={drink} control={control} onProblem={setProblem} />
       </View>
       {problem && (
         // If the 3D glass can't start, say why (so it can be fixed) instead of showing an empty card.

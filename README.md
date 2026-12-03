@@ -3,7 +3,7 @@
 A tiny water reminder. Log a drink by pouring it into a real 3D glass, and watch the water on
 the home screen rise in the colours of what you drank.
 
-Built with React Native, Expo and three.js (through react-three-fiber).
+Built with React Native, Expo and three.js (drawing straight into an expo-gl view).
 The SwiftUI version lives in this repository's history and on the `claude/project-thread-kyvbpr` branch.
 
 - **Onboarding** (first launch): desert splash, units, weight, climate (the sky changes), wake and
@@ -43,7 +43,7 @@ there and starts Sip. Leave `npx expo start` running: every time you save a file
 | Change how the glass spins and springs back | `src/three/physics.ts` | `Spin` numbers at the top (`stiffness`, `damping`, `maxYaw`) |
 | Make the drink slosh more or less | `src/three/physics.ts` | `Slosh` (`k`, `c`, `kt`, `ct`) |
 | Change a glass's shape | `src/three/glassShapes.ts` | `PROFILES`: the outline of each glass |
-| Make the glass clearer or frostier | `src/three/Glass3D.tsx` | the `glass` material (`opacity`, `roughness`, `color`) |
+| Make the glass clearer or frostier | `src/three/GlassStage.ts` | the `glass` material (`opacity`, `roughness`, `color`) |
 | Pour faster or slower | `src/add/GlassPicker.tsx` | `POUR_DISTANCE`, `CAPACITY`, `STEP` |
 | Change the drinks in the row | `src/drinks.ts` | `DRINK_CHOICES` |
 | Change onboarding questions | `src/onboarding/Onboarding.tsx` | each `case` is one screen |

@@ -8,7 +8,7 @@ config.resolver.assetExts.push('glb', 'gltf');
 
 // Always use three.js's modern build. Its older "require" build calls a Node-only
 // function (process.emitWarning) that doesn't exist on the phone and crashes on launch.
-// This also makes sure the app and react-three-fiber share one copy of three.js.
+// This also makes sure everything shares one copy of three.js.
 const threeModule = path.join(__dirname, 'node_modules/three/build/three.module.js');
 const defaultResolve = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) => {
