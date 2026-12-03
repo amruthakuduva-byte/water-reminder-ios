@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The glass for the picked drink. Drag up or down on it to pour more or less.
+/// The glass for the picked drink. Drag up or down on it to pour more or less,
+/// drag sideways to turn it in your hand (it springs back when you let go).
 struct GlassPicker: View {
     @Binding var amount: Int
     let drink: Drink
@@ -10,6 +11,12 @@ struct GlassPicker: View {
     static let step = 25        // the amount snaps to this
 
     @State private var dragStart: Int?
+    // Set while turning the glass sideways. (demoTurn lets the screenshot workflow show it turned.)
+    @State private var turn: CGSize? = {
+        let demo = UserDefaults.standard.double(forKey: "demoTurn")
+        return demo == 0 ? nil : CGSize(width: demo, height: 30)
+    }()
+    @State private var turning: Bool?    // decided by the first bit of each drag
 
     var body: some View {
         ZStack {
@@ -17,7 +24,7 @@ struct GlassPicker: View {
                 .fill(LinearGradient(colors: [Color(red: 0.86, green: 0.88, blue: 0.92),
                                               Color(red: 0.92, green: 0.93, blue: 0.95)],
                                      startPoint: .top, endPoint: .bottom))
-            Glass3DView(drink: drink, fill: Double(amount) / Double(Self.capacity))
+            Glass3DView(drink: drink, fill: Double(amount) / Double(Self.capacity), turn: turn)
                 .id(drink)
                 .transition(.opacity.combined(with: .scale(scale: 0.94)))
                 .padding(.vertical, 12)
@@ -33,18 +40,24 @@ struct GlassPicker: View {
                     .background(Theme.ink, in: Capsule())
                     .contentTransition(.numericText())
                     .animation(.snappy, value: amount)
-                Label("Drag to pour", systemImage: "chevron.up.chevron.down")
+                Text("Drag up to pour, sideways to spin")
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
             }
             .padding(.bottom, 14)
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 380)
+        .frame(maxWidth: .infinity, minHeight: 320, maxHeight: .infinity)
         .contentShape(Rectangle())
         .gesture(
-            DragGesture(minimumDistance: 0)
+            DragGesture(minimumDistance: 6)
                 .onChanged { value in
+                    // Mostly sideways at the start: turn the glass. Mostly up/down: pour.
+                    let sideways = turning ?? (abs(value.translation.width) > abs(value.translation.height))
+                    turning = sideways
+                    if sideways {
+                        turn = value.translation
+                        return
+                    }
                     let start = dragStart ?? amount
                     if dragStart == nil { dragStart = start }
                     // About 300 pt of drag covers the whole glass.
@@ -52,7 +65,11 @@ struct GlassPicker: View {
                     let snapped = Int((raw / Double(Self.step)).rounded()) * Self.step
                     amount = min(max(snapped, Self.step), Self.capacity)
                 }
-                .onEnded { _ in dragStart = nil }
+                .onEnded { _ in
+                    dragStart = nil
+                    turning = nil
+                    turn = nil
+                }
         )
         .accessibilityElement()
         .accessibilityLabel("Amount")
