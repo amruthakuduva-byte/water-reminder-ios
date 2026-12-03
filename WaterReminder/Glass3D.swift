@@ -1,5 +1,7 @@
 import SwiftUI
 import SceneKit
+import ModelIO
+import SceneKit.ModelIO
 
 /// A real 3D glass, built in code from the drink's `GlassProfile` by spinning its
 /// outline around the middle (like a potter's wheel). The drink inside is a 3D mesh
@@ -44,7 +46,7 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
     private let lock = NSLock()
     private var drink: Drink?
     private var target: Double = 0.5
-    private var profile: GlassProfile?
+    private var liquidShape: LiquidShape?
     private let slosh = Slosh()
 
     override init() {
@@ -119,8 +121,13 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
     }
 
     private func build(_ drink: Drink) {
-        let p = drink.profile
         liquidMaterial.diffuse.contents = UIColor(drink.color)
+        glassNode.childNodes.forEach { $0.removeFromParentNode() }
+        glassNode.geometry = nil
+        liquidNode.position = SCNVector3Zero
+        if let model = drink.model, buildModel(model) { return }
+
+        let p = drink.profile
 
         // Fit the glass into a 1 x 1 box in the middle of the view.
         let height = p.bottom - p.top
@@ -134,7 +141,6 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
         let glass = Self.glassGeometry(p)
         glass.materials = [glassMaterial]
         glassNode.geometry = glass
-        glassNode.childNodes.forEach { $0.removeFromParentNode() }
 
         if let handle = p.handle {
             // A mug handle: a ring half sunk into the side.
@@ -151,21 +157,75 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
             glassNode.addChildNode(node)
         }
 
+        let shape = LiquidShape(floor: Float(p.bottom - p.floor), full: Float(p.bottom - p.fullY)) { y in
+            let v = p.bottom - CGFloat(y)
+            return max(Float(p.radius(v) - p.wall) - 0.6, 0.5)
+        }
         lock.lock()
-        profile = p
+        liquidShape = shape
         lock.unlock()
+    }
+
+    /// Uses a downloaded glass model, with our own glass material and the drink inside it.
+    private func buildModel(_ model: ModelGlass) -> Bool {
+        guard let url = Bundle.main.url(forResource: model.file, withExtension: "usdz") else { return false }
+        let asset = MDLAsset(url: url)
+        let source = SCNScene(mdlAsset: asset)
+        let loaded = SCNNode()
+        for child in source.rootNode.childNodes { loaded.addChildNode(child) }
+        let (lo, hi) = Self.bounds(of: loaded)
+        guard hi.y - lo.y > 0.0001 else { return false }
+
+        // Whatever units it loaded in, scale it so it's `model.height` tall like our numbers.
+        let k = model.height / (hi.y - lo.y)
+        loaded.scale = SCNVector3(k, k, k)
+        loaded.position = SCNVector3(-(lo.x + hi.x) / 2 * k, -lo.y * k, -(lo.z + hi.z) / 2 * k)
+        loaded.enumerateHierarchy { node, _ in
+            if let geometry = node.geometry {
+                geometry.materials = Array(repeating: glassMaterial, count: max(geometry.materials.count, 1))
+            }
+            node.renderingOrder = 10
+        }
+        glassNode.addChildNode(loaded)
+
+        let s = 1 / max(model.height, 2 * model.radius * 0.95)
+        holder.scale = SCNVector3(s, s, s)
+        holder.position = SCNVector3(0, -0.5 * model.height * s, 0)
+
+        lock.lock()
+        liquidShape = model.liquid
+        lock.unlock()
+        return true
+    }
+
+    /// The box around every mesh under `root`, in `root`'s own space.
+    private static func bounds(of root: SCNNode) -> (SCNVector3, SCNVector3) {
+        var lo = SCNVector3(Float.greatestFiniteMagnitude, Float.greatestFiniteMagnitude, Float.greatestFiniteMagnitude)
+        var hi = SCNVector3(-Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude)
+        var found = false
+        root.enumerateHierarchy { node, _ in
+            guard node.geometry != nil else { return }
+            let (a, b) = node.boundingBox
+            for x in [a.x, b.x] { for y in [a.y, b.y] { for z in [a.z, b.z] {
+                let p = node.convertPosition(SCNVector3(x, y, z), to: root)
+                lo = SCNVector3(min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z))
+                hi = SCNVector3(max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z))
+                found = true
+            } } }
+        }
+        return found ? (lo, hi) : (SCNVector3Zero, SCNVector3Zero)
     }
 
     // MARK: Per frame
 
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
         lock.lock()
-        let p = profile
+        let shape = liquidShape
         let goal = target
         lock.unlock()
-        guard let p else { return }
+        guard let shape else { return }
         let state = slosh.step(to: goal, at: time, calm: false)
-        liquidNode.geometry = Self.liquidGeometry(p, level: state.level, tilt: state.tilt,
+        liquidNode.geometry = Self.liquidGeometry(shape, level: state.level, tilt: state.tilt,
                                                   ripple: state.ripple, time: time, material: liquidMaterial)
     }
 
@@ -255,13 +315,11 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
         return lathe([outer, under, floor, wall, rim])
     }
 
-    private static func liquidGeometry(_ p: GlassProfile, level: Double, tilt: Double, ripple: Double,
+    private static func liquidGeometry(_ shape: LiquidShape, level: Double, tilt: Double, ripple: Double,
                                        time: Double, material: SCNMaterial) -> SCNGeometry {
-        func inner(_ v: CGFloat) -> Float { max(Float(p.radius(v) - p.wall) - 0.6, 0.5) }
-        let surface = p.floor - CGFloat(max(level, 0.02)) * (p.floor - p.fullY)
-        let topY = Float(p.bottom - surface)
-        let floorY = Float(p.bottom - p.floor) + 0.3
-        let rTop = inner(surface)
+        let topY = shape.floor + Float(max(level, 0.02)) * (shape.full - shape.floor)
+        let floorY = shape.floor + 0.3
+        let rTop = shape.inner(topY)
         let t = Float(time), tl = Float(tilt), rp = Float(ripple)
 
         func wave(_ r: Float, _ angle: Float) -> Float {
@@ -272,21 +330,22 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
         }
 
         // The wavy top, from the middle out to the glass.
-        let ringCount = 10
+        let ringCount = 12
         let topPoints: [(r: Float, y: Float)] = (0...ringCount).map { i -> (r: Float, y: Float) in (rTop * Float(i) / Float(ringCount), topY) }
         let top = Strip(points: topPoints, offset: { i, angle in wave(topPoints[i].r, angle) })
 
         // The side, following the glass down to the floor; the top edge moves with the waves.
         let steps = 24
         let sidePoints: [(r: Float, y: Float)] = (0...steps).map { i -> (r: Float, y: Float) in
-            let v = surface + (p.floor - surface) * CGFloat(i) / CGFloat(steps)
-            return (inner(v), Float(p.bottom - v))
+            let y = topY - (topY - floorY) * Float(i) / Float(steps)
+            return (shape.inner(y), y)
         }
         let side = Strip(points: sidePoints, offset: { i, angle in
             let fade = 1 - Float(i) / Float(steps)
             return wave(rTop, angle) * fade
         })
-        let bottom = Strip(points: (0...6).map { i -> (r: Float, y: Float) in (inner(p.floor) * (1 - Float(i) / 6), floorY) })
+        let rFloor = shape.inner(floorY)
+        let bottom = Strip(points: (0...6).map { i -> (r: Float, y: Float) in (rFloor * (1 - Float(i) / 6), floorY) })
 
         let geometry = lathe([top, side, bottom])
         geometry.materials = [material]
@@ -311,6 +370,42 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
             UIBezierPath(roundedRect: CGRect(x: 690, y: 130, width: 40, height: 220), cornerRadius: 16).fill()
             UIColor(white: 1, alpha: 0.7).setFill()
             UIBezierPath(roundedRect: CGRect(x: 440, y: 150, width: 30, height: 180), cornerRadius: 12).fill()
+        }
+    }
+}
+
+/// Where the drink can go inside a glass, measured up from the bottom of the glass.
+struct LiquidShape {
+    let floor: Float                 // where the drink sits
+    let full: Float                  // the highest it goes
+    let inner: (Float) -> Float      // inside radius at a height
+}
+
+/// A downloaded 3D glass and the space inside it (measured from the model).
+struct ModelGlass {
+    let file: String
+    let height: Float     // we scale the model to this height
+    let radius: Float     // its widest outer radius at that height
+    let liquid: LiquidShape
+}
+
+extension Drink {
+    var model: ModelGlass? {
+        switch self {
+        case .water, .sparkling:
+            // "French Water Glass" by deadlygeek, CC BY 4.0 (credited in Settings). 300 tall.
+            // Inside radius measured from the model's faceted wall, kept just inside the flats.
+            let table: [(y: Float, r: Float)] = [(20, 68), (28, 78), (40, 88), (100, 90), (140, 94), (170, 99),
+                                                 (200, 107), (226, 116)]
+            return ModelGlass(file: "glass-french", height: 300, radius: 130,
+                              liquid: LiquidShape(floor: 20, full: 222) { y in
+                                  guard let i = table.firstIndex(where: { $0.y >= y }) else { return table.last!.r }
+                                  if i == 0 { return table[0].r }
+                                  let a = table[i - 1], b = table[i]
+                                  return a.r + (b.r - a.r) * (y - a.y) / (b.y - a.y)
+                              })
+        default:
+            return nil
         }
     }
 }

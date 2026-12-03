@@ -120,8 +120,8 @@ struct SettingsSheet: View {
                         .foregroundStyle(.secondary)
                         .padding(.top, 4)
 
-                    // Credit for the open-source UI components.
-                    Text("UI parts from [suiss/ui](https://suiss.app/ui), MIT.")
+                    // Credits: the water glass is CC BY 4.0, so it must be credited.
+                    Text("Water glass: [French Water Glass](https://sketchfab.com/3d-models/french-water-glass-10fe3d13e1d24c358ee0a88fb29f8840) by deadlygeek, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). UI parts from [suiss/ui](https://suiss.app/ui), MIT.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .tint(Theme.accent)
