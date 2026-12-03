@@ -60,7 +60,7 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
         cam.zNear = 0.05
         cam.wantsHDR = false
         camera.camera = cam
-        camera.position = SCNVector3(0, 0.62, 3.2)
+        camera.position = SCNVector3(0, 0.78, 3.9)
         camera.look(at: SCNVector3(0, -0.03, 0))
         scene.rootNode.addChildNode(camera)
 
@@ -80,13 +80,13 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
         // Clear glass: a light blue-grey tint so it reads on white, see-through,
         // with the studio image as a reflection that shows mostly at the edges.
         glassMaterial.lightingModel = .blinn
-        glassMaterial.diffuse.contents = UIColor(red: 0.62, green: 0.70, blue: 0.86, alpha: 1)
+        glassMaterial.diffuse.contents = UIColor(red: 0.80, green: 0.86, blue: 0.96, alpha: 1)
         glassMaterial.specular.contents = UIColor.white
         glassMaterial.shininess = 0.9
         glassMaterial.reflective.contents = Self.studioImage()
-        glassMaterial.reflective.intensity = 0.55
+        glassMaterial.reflective.intensity = 0.7
         glassMaterial.fresnelExponent = 1.8
-        glassMaterial.transparency = 0.28
+        glassMaterial.transparency = 0.16
         glassMaterial.transparencyMode = .dualLayer
         glassMaterial.blendMode = .alpha
         glassMaterial.isDoubleSided = false
@@ -97,7 +97,7 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
         liquidMaterial.specular.contents = UIColor(white: 1, alpha: 0.6)
         liquidMaterial.shininess = 0.6
         liquidMaterial.isDoubleSided = true
-        liquidMaterial.transparency = 0.93
+        liquidMaterial.transparency = 1
 
         glassNode.renderingOrder = 10
         liquidNode.renderingOrder = 0
@@ -125,6 +125,9 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
 
     private func build(_ drink: Drink) {
         liquidMaterial.diffuse.contents = UIColor(drink.color)
+        // A little glow so the colour stays bright behind the glass.
+        liquidMaterial.emission.contents = UIColor(drink.soft)
+        liquidMaterial.emission.intensity = 0.35
         glassNode.childNodes.forEach { $0.removeFromParentNode() }
         glassNode.geometry = nil
         liquidNode.position = SCNVector3Zero
