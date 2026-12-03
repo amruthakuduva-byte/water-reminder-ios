@@ -1,5 +1,7 @@
 import SwiftUI
 import SceneKit
+import ModelIO
+import SceneKit.ModelIO
 
 /// The 3D glass for the picked drink. Drag up or down on it to pour more or less.
 struct GlassPicker: View {
@@ -175,24 +177,35 @@ final class GlassScene {
         drinkContainer.removeFromParentNode()
         model = m
 
-        guard let url = Bundle.main.url(forResource: m.file, withExtension: "usdz"),
-              let source = try? SCNScene(url: url) else { return }
-        let group = SCNNode()
-        for child in source.rootNode.childNodes { group.addChildNode(child) }
-        let glass = group.flattenedClone()
+        // Load through Model I/O, which reads USDZ more reliably than SCNScene(url:).
+        let glass = SCNNode()
+        if let url = Bundle.main.url(forResource: m.file, withExtension: "usdz") {
+            let asset = MDLAsset(url: url)
+            asset.loadTextures()
+            let source = SCNScene(mdlAsset: asset)
+            for child in source.rootNode.childNodes { glass.addChildNode(child) }
+        }
 
-        // SceneKit may or may not convert the model's centimetres, so measure it.
-        let (lo, hi) = glass.boundingBox
+        // Measure what was loaded; the units can differ, so scale by its real height.
+        var (lo, hi) = Self.bounds(of: glass)
+        if hi.y - lo.y < 0.0001 {
+            // The model didn't load: draw a simple see-through glass instead.
+            let tube = SCNTube(innerRadius: CGFloat(m.rTop), outerRadius: CGFloat(m.outer), height: CGFloat(m.height))
+            let fallback = SCNNode(geometry: tube)
+            fallback.position = SCNVector3(0, m.height / 2, 0)
+            glass.addChildNode(fallback)
+            (lo, hi) = Self.bounds(of: glass)
+        }
         let k = max(hi.y - lo.y, 0.0001) / m.height
         glass.position = SCNVector3(-(lo.x + hi.x) / 2, -lo.y, -(lo.z + hi.z) / 2)
 
         let material = SCNMaterial()
         material.lightingModel = .blinn
-        material.diffuse.contents = UIColor(red: 0.86, green: 0.91, blue: 1.0, alpha: 0.22)
+        // A blue-grey tint, see-through, so it shows up on the white sheet.
+        material.diffuse.contents = UIColor(red: 0.58, green: 0.68, blue: 0.88, alpha: 1)
+        material.transparency = 0.38
         material.specular.contents = UIColor.white
         material.shininess = 0.8
-        material.reflective.contents = UIColor(red: 0.55, green: 0.64, blue: 0.80, alpha: 1)
-        material.fresnelExponent = 2.2
         material.transparencyMode = .dualLayer
         material.blendMode = .alpha
         material.writesToDepthBuffer = false
@@ -208,19 +221,36 @@ final class GlassScene {
         holder.scale = SCNVector3(s, s, s)
         holder.position = SCNVector3(0, -0.5 * k * m.height * s, 0)
 
-        drinkContainer.scale = SCNVector3(k, k, k)
-        holder.addChildNode(drinkContainer)
-
-        // A slow, gentle sway so it reads as a real object.
+        // A slow, gentle sway so it reads as a real object. The drink sways with the glass.
         let swing = SCNNode()
         swing.addChildNode(glass)
-        let left = SCNAction.rotateTo(x: 0, y: -0.35, z: 0, duration: 3.2, usesShortestUnitArc: true)
-        let right = SCNAction.rotateTo(x: 0, y: 0.35, z: 0, duration: 3.2, usesShortestUnitArc: true)
+        drinkContainer.scale = SCNVector3(k, k, k)
+        swing.addChildNode(drinkContainer)
+        let left = SCNAction.rotateTo(x: 0, y: -0.6, z: 0, duration: 2.6, usesShortestUnitArc: true)
+        let right = SCNAction.rotateTo(x: 0, y: 0.6, z: 0, duration: 2.6, usesShortestUnitArc: true)
         left.timingMode = .easeInEaseOut
         right.timingMode = .easeInEaseOut
         swing.runAction(.repeatForever(.sequence([left, right])))
         holder.addChildNode(swing)
         glassNode = swing
+    }
+
+    /// The box around every mesh under `root`, in `root`'s own space.
+    private static func bounds(of root: SCNNode) -> (SCNVector3, SCNVector3) {
+        var lo = SCNVector3(Float.greatestFiniteMagnitude, Float.greatestFiniteMagnitude, Float.greatestFiniteMagnitude)
+        var hi = SCNVector3(-Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude, -Float.greatestFiniteMagnitude)
+        var found = false
+        root.enumerateHierarchy { node, _ in
+            guard node.geometry != nil else { return }
+            let (a, b) = node.boundingBox
+            for x in [a.x, b.x] { for y in [a.y, b.y] { for z in [a.z, b.z] {
+                let p = node.convertPosition(SCNVector3(x, y, z), to: root)
+                lo = SCNVector3(min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z))
+                hi = SCNVector3(max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z))
+                found = true
+            } } }
+        }
+        return found ? (lo, hi) : (SCNVector3Zero, SCNVector3Zero)
     }
 
     private func setFill(_ fill: Double, animated: Bool) {
