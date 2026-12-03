@@ -6,9 +6,14 @@ import SceneKit.ModelIO
 /// A real 3D glass, built in code from the drink's `GlassProfile` by spinning its
 /// outline around the middle (like a potter's wheel). The drink inside is a 3D mesh
 /// that is rebuilt every frame, so it can ripple, tilt and slosh.
+///
+/// `turn` is how far a finger has dragged sideways (and up/down) on the glass. While it
+/// is set the glass follows the finger like a coin in your hand; when it goes back to
+/// nil the glass springs back to the front, with a little bounce.
 struct Glass3DView: UIViewRepresentable {
     let drink: Drink
     let fill: Double   // 0...1
+    var turn: CGSize? = nil
 
     func makeCoordinator() -> Glass3DScene { Glass3DScene() }
 
@@ -23,12 +28,14 @@ struct Glass3DView: UIViewRepresentable {
         view.pointOfView = context.coordinator.camera
         view.delegate = context.coordinator
         context.coordinator.show(drink, fill: fill)
+        context.coordinator.turn(turn)
         view.isPlaying = true
         return view
     }
 
     func updateUIView(_ view: SCNView, context: Context) {
         context.coordinator.show(drink, fill: fill)
+        context.coordinator.turn(turn)
     }
 }
 
@@ -36,6 +43,7 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
     let scene = SCNScene()
     let camera = SCNNode()
 
+    private let spinner = SCNNode()    // turns with your finger, springs back
     private let holder = SCNNode()     // scales the glass to fit
     private let turntable = SCNNode()  // slowly turns the glass
     private let glassNode = SCNNode()
@@ -48,6 +56,7 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
     private var target: Double = 0.5
     private var liquidShape: LiquidShape?
     private let slosh = Slosh()
+    private let spin = Spin()
 
     override init() {
         super.init()
@@ -104,7 +113,8 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
         turntable.addChildNode(liquidNode)
         turntable.addChildNode(glassNode)
         holder.addChildNode(turntable)
-        scene.rootNode.addChildNode(holder)
+        spinner.addChildNode(holder)
+        scene.rootNode.addChildNode(spinner)
 
         let left = SCNAction.rotateTo(x: 0, y: -0.5, z: 0, duration: 3.4, usesShortestUnitArc: true)
         let right = SCNAction.rotateTo(x: 0, y: 0.5, z: 0, duration: 3.4, usesShortestUnitArc: true)
@@ -121,6 +131,15 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
         self.drink = drink
         lock.unlock()
         if changed { build(drink) }
+    }
+
+    /// Called from SwiftUI on the main thread with the finger's drag, or nil when let go.
+    func turn(_ drag: CGSize?) {
+        lock.lock()
+        spin.drag = drag
+        lock.unlock()
+        // The gentle idle sway waits while you hold the glass.
+        turntable.isPaused = drag != nil
     }
 
     private func build(_ drink: Drink) {
@@ -226,11 +245,15 @@ final class Glass3DScene: NSObject, SCNSceneRendererDelegate {
         lock.lock()
         let shape = liquidShape
         let goal = target
+        let turned = spin.step(at: time)
         lock.unlock()
+        spinner.eulerAngles = SCNVector3(Float(turned.pitch), Float(turned.yaw), 0)
         guard let shape else { return }
         let state = slosh.step(to: goal, at: time, calm: false)
+        // Spinning the glass stirs the surface a little.
+        let ripple = state.ripple + min(turned.speed * 0.5, 2.5)
         liquidNode.geometry = Self.liquidGeometry(shape, level: state.level, tilt: state.tilt,
-                                                  ripple: state.ripple, time: time, material: liquidMaterial)
+                                                  ripple: ripple, time: time, material: liquidMaterial)
     }
 
     // MARK: Geometry
@@ -446,5 +469,51 @@ final class Slosh {
 
         let ripple = 0.8 + min(abs(tiltVelocity) * 1.6, 3.5)
         return (min(max(level, 0), 1.02), tilt, ripple)
+    }
+}
+
+/// The finger turn, like Wealthsimple's coin: while you drag, the glass follows your
+/// finger (with a soft limit so it never flips right over); let go and it springs back
+/// to the front with a little overshoot.
+final class Spin {
+    var drag: CGSize?
+
+    // Tweak these to change the feel.
+    static let pointsPerTurn: Double = 110     // drag this far for about one radian (57°)
+    static let maxYaw: Double = 1.5            // soft limit, side to side (radians)
+    static let maxPitch: Double = 0.35         // soft limit, tipping towards you
+    static let stiffness: Double = 90          // higher = snaps back faster
+    static let damping: Double = 9             // lower = more wobble when it lands
+
+    private var yaw: Double = 0, pitch: Double = 0
+    private var yawVelocity: Double = 0, pitchVelocity: Double = 0
+    private var last: Double = -1
+
+    func step(at now: Double) -> (yaw: Double, pitch: Double, speed: Double) {
+        let dt = last < 0 ? 0 : min(max(now - last, 0), 1.0 / 30)
+        last = now
+        guard dt > 0 else { return (yaw, pitch, 0) }
+
+        if let drag {
+            // Follow the finger closely, but softly limited (rubber band near the edge).
+            let targetYaw = Self.maxYaw * tanh(Double(drag.width) / Self.pointsPerTurn / Self.maxYaw)
+            let targetPitch = Self.maxPitch * tanh(Double(drag.height) / Self.pointsPerTurn / Self.maxPitch)
+            let follow = min(dt * 22, 1)
+            let newYaw = yaw + (targetYaw - yaw) * follow
+            let newPitch = pitch + (targetPitch - pitch) * follow
+            yawVelocity = (newYaw - yaw) / dt
+            pitchVelocity = (newPitch - pitch) / dt
+            yaw = newYaw
+            pitch = newPitch
+        } else {
+            // Spring back to rest, keeping the speed it was let go with.
+            yawVelocity += (-Self.stiffness * yaw - Self.damping * yawVelocity) * dt
+            pitchVelocity += (-Self.stiffness * pitch - Self.damping * pitchVelocity) * dt
+            yaw += yawVelocity * dt
+            pitch += pitchVelocity * dt
+            if abs(yaw) < 0.0005 && abs(yawVelocity) < 0.001 { yaw = 0; yawVelocity = 0 }
+            if abs(pitch) < 0.0005 && abs(pitchVelocity) < 0.001 { pitch = 0; pitchVelocity = 0 }
+        }
+        return (yaw, pitch, abs(yawVelocity) + abs(pitchVelocity))
     }
 }

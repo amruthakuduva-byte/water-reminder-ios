@@ -71,6 +71,7 @@ jobs:
           shot add-drink    -onboarded YES -units metric -demoCount 5 -demoAdd YES
           shot add-drink-coffee -onboarded YES -units metric -demoCount 5 -demoAdd YES -demoDrink coffee
           shot add-drink-juice  -onboarded YES -units metric -demoCount 5 -demoAdd YES -demoDrink juice
+          shot add-drink-turned -onboarded YES -units metric -demoCount 5 -demoAdd YES -demoTurn 90
           shot settings     -onboarded YES -units metric -demoCount 5 -demoSettings YES
           ls -la screenshots
 
