@@ -1,0 +1,332 @@
+import * as THREE from 'three';
+import type { DrinkId } from '../drinks';
+import { frenchGlass } from './models/frenchGlass';
+
+// The glasses, built in code by spinning an outline around the middle (like a potter's wheel),
+// plus the downloaded French Water Glass for water. The drink inside is its own mesh that
+// is updated every frame, so it can ripple, tilt and slosh.
+
+/**
+ * A round glass described by its outline, in a 170 x 300 design box (y goes down, like a drawing).
+ * radius(y) is the outside radius at that height.
+ */
+export type GlassProfile = {
+  top: number; // y of the rim
+  bottom: number; // y of the very bottom
+  floor: number; // y where the drink sits (top of the thick base, or bottom of a bowl)
+  wall: number; // glass thickness
+  radius: (y: number) => number;
+  handle?: [number, number]; // a mug handle on the right, from y to y
+};
+
+/** Where the drink can go, measured up from the bottom of the glass. */
+export type LiquidShape = {
+  floor: number; // where the drink sits
+  full: number; // the highest it goes
+  inner: (y: number) => number; // inside radius at a height
+};
+
+const straight = (top: number, span: number, base: number, flare: number) => (y: number) =>
+  base + flare * (1 - (y - top) / span);
+
+export const PROFILES: Record<DrinkId, GlassProfile> = {
+  water: { top: 34, bottom: 272, floor: 248, wall: 3, radius: straight(34, 238, 40, 6) },
+  sparkling: { top: 34, bottom: 272, floor: 248, wall: 3, radius: straight(34, 238, 40, 6) },
+  milk: { top: 24, bottom: 276, floor: 254, wall: 3, radius: straight(24, 252, 40, 4) },
+  // A stemmed glass, like a spritz glass.
+  juice: { top: 46, bottom: 280, floor: 184, wall: 2.5, radius: stemmed },
+  smoothie: { top: 46, bottom: 280, floor: 184, wall: 2.5, radius: stemmed },
+  tea: {
+    top: 150,
+    bottom: 238,
+    floor: 228,
+    wall: 3,
+    radius: (y) => {
+      const t = (y - 150) / 88;
+      return 46 + 18 * (1 - t * t);
+    },
+    handle: [166, 208],
+  },
+  coffee: { top: 116, bottom: 244, floor: 232, wall: 4.5, radius: (y) => 50 - (3 * (y - 116)) / 128, handle: [138, 214] },
+};
+
+function stemmed(y: number) {
+  if (y <= 190) {
+    const t = (y - 46) / 144;
+    return 6 + 52 * Math.sqrt(Math.max(0, 1 - t ** 4)) * (0.9 + 0.14 * t);
+  }
+  if (y <= 264) return 5;
+  return 5 + 38 * Math.sqrt((y - 264) / 16);
+}
+
+// MARK: - Lathe
+
+type Point = { r: number; y: number };
+type Strip = { points: Point[]; offset?: (i: number, angle: number) => number };
+
+export const SEGMENTS = 72;
+
+/** Builds (or refreshes) a mesh by spinning strips of points around the y axis. */
+function lathe(strips: Strip[], into?: THREE.BufferGeometry): THREE.BufferGeometry {
+  const n = SEGMENTS;
+  const count = strips.reduce((sum, s) => sum + s.points.length * (n + 1), 0);
+  const geometry = into ?? new THREE.BufferGeometry();
+  let position = geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+  let normal = geometry.getAttribute('normal') as THREE.BufferAttribute | undefined;
+  const fresh = !position || position.count !== count;
+  if (fresh) {
+    position = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+    normal = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+    position.setUsage(THREE.DynamicDrawUsage);
+    normal.setUsage(THREE.DynamicDrawUsage);
+  }
+  const pos = position!.array as Float32Array;
+  const nor = normal!.array as Float32Array;
+  const indices: number[] = [];
+  let v = 0;
+
+  for (const strip of strips) {
+    const pts = strip.points;
+    const base = v;
+    for (let i = 0; i < pts.length; i++) {
+      // The outline's normal: the direction it travels, turned a quarter.
+      const a = pts[Math.max(i - 1, 0)];
+      const b = pts[Math.min(i + 1, pts.length - 1)];
+      let nr = -(b.y - a.y);
+      let ny = b.r - a.r;
+      const len = Math.max(Math.hypot(nr, ny), 0.0001);
+      nr /= len;
+      ny /= len;
+      for (let j = 0; j <= n; j++) {
+        const angle = (j / n) * Math.PI * 2;
+        const c = Math.cos(angle);
+        const s = Math.sin(angle);
+        const dy = strip.offset ? strip.offset(i, angle) : 0;
+        pos[v * 3] = pts[i].r * c;
+        pos[v * 3 + 1] = pts[i].y + dy;
+        pos[v * 3 + 2] = pts[i].r * s;
+        nor[v * 3] = nr * c;
+        nor[v * 3 + 1] = ny;
+        nor[v * 3 + 2] = nr * s;
+        v++;
+      }
+    }
+    if (fresh) {
+      const row = n + 1;
+      for (let i = 0; i < pts.length - 1; i++) {
+        for (let j = 0; j < n; j++) {
+          const p = base + i * row + j;
+          const q = p + row;
+          indices.push(p, p + 1, q, p + 1, q + 1, q);
+        }
+      }
+    }
+  }
+  if (fresh) {
+    geometry.setAttribute('position', position!);
+    geometry.setAttribute('normal', normal!);
+    geometry.setIndex(indices);
+  } else {
+    position!.needsUpdate = true;
+    normal!.needsUpdate = true;
+  }
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+const range = (count: number, f: (t: number, i: number) => Point) =>
+  Array.from({ length: count + 1 }, (_, i) => f(i / count, i));
+
+/** The glass itself: outside, underneath, the floor, the inside wall and a rounded rim. */
+export function glassGeometry(p: GlassProfile) {
+  const y = (v: number) => p.bottom - v; // flip: up is positive
+  const r = (v: number) => p.radius(v);
+  const inner = (v: number) => Math.max(r(v) - p.wall, 0.5);
+  const steps = 60;
+  const outer = range(steps, (t) => ({ r: r(p.top + (p.bottom - p.top) * t), y: y(p.top + (p.bottom - p.top) * t) }));
+  const under = range(12, (t) => ({ r: r(p.bottom) * (1 - t), y: y(p.bottom) }));
+  const floor = range(12, (t) => ({ r: inner(p.floor) * t, y: y(p.floor) }));
+  const wall = range(steps, (t) => {
+    const v = p.floor - (p.floor - p.top) * t;
+    return { r: inner(v), y: y(v) };
+  });
+  const rimIn = inner(p.top);
+  const rimOut = r(p.top);
+  const mid = (rimIn + rimOut) / 2;
+  const half = (rimOut - rimIn) / 2;
+  const rim = range(10, (t) => {
+    const a = Math.PI - Math.PI * t;
+    return { r: mid + half * Math.cos(a), y: y(p.top) + half * Math.sin(a) };
+  });
+  return lathe([{ points: outer }, { points: under }, { points: floor }, { points: wall }, { points: rim }]);
+}
+
+export function liquidShapeFor(p: GlassProfile): LiquidShape {
+  return {
+    floor: p.bottom - p.floor,
+    full: p.bottom - (p.top + 12),
+    inner: (y) => Math.max(p.radius(p.bottom - y) - p.wall - 0.6, 0.5),
+  };
+}
+
+/**
+ * The drink: a wavy top, a side that follows the glass down, and a bottom.
+ * Call again every frame with the same geometry to move it.
+ */
+export function liquidGeometry(
+  shape: LiquidShape,
+  level: number,
+  tilt: number,
+  ripple: number,
+  time: number,
+  into?: THREE.BufferGeometry,
+) {
+  const topY = shape.floor + Math.max(level, 0.02) * (shape.full - shape.floor);
+  const floorY = shape.floor + 0.3;
+  const rTop = shape.inner(topY);
+  const wave = (r: number, angle: number) => {
+    const edge = r / Math.max(rTop, 0.001);
+    return (
+      tilt * r * Math.cos(angle) +
+      ripple * edge * (0.6 * Math.sin(3 * angle + time * 2.4) + 0.4 * Math.sin(5 * angle - time * 3.1)) +
+      ripple * 0.5 * Math.sin(r * 0.35 - time * 3)
+    );
+  };
+  const topPoints = range(12, (t) => ({ r: rTop * t, y: topY }));
+  const steps = 24;
+  const sidePoints = range(steps, (t) => {
+    const yy = topY - (topY - floorY) * t;
+    return { r: shape.inner(yy), y: yy };
+  });
+  const rFloor = shape.inner(floorY);
+  const bottom = range(6, (t) => ({ r: rFloor * (1 - t), y: floorY }));
+  return lathe(
+    [
+      { points: topPoints, offset: (i, angle) => wave(topPoints[i].r, angle) },
+      { points: sidePoints, offset: (i, angle) => wave(rTop, angle) * (1 - i / steps) },
+      { points: bottom },
+    ],
+    into,
+  );
+}
+
+// MARK: - The downloaded water glass
+
+/** A downloaded 3D glass and the space inside it (measured from the model). */
+export type ModelGlass = {
+  geometry: () => THREE.BufferGeometry;
+  height: number; // we scale the model to this height
+  radius: number; // its widest outer radius at that height
+  liquid: LiquidShape;
+};
+
+let frenchCache: THREE.BufferGeometry | null = null;
+
+/** "French Water Glass" by deadlygeek, CC BY 4.0 (credited in Settings). 300 tall. */
+export const FRENCH_GLASS: ModelGlass = {
+  height: 300,
+  radius: 130,
+  geometry: () => (frenchCache ??= decodeModel(frenchGlass, 100)),
+  liquid: (() => {
+    // Inside radius measured from the model's faceted wall, kept just inside the flats.
+    const table = [
+      [20, 68], [28, 78], [40, 88], [100, 90], [140, 94], [170, 99], [200, 107], [226, 116],
+    ];
+    return {
+      floor: 20,
+      full: 222,
+      inner: (y: number) => {
+        const i = table.findIndex(([ty]) => ty >= y);
+        if (i === -1) return table[table.length - 1][1];
+        if (i === 0) return table[0][1];
+        const [ay, ar] = table[i - 1];
+        const [by, br] = table[i];
+        return ar + ((br - ar) * (y - ay)) / (by - ay);
+      },
+    };
+  })(),
+};
+
+export function modelFor(drink: DrinkId): ModelGlass | null {
+  return drink === 'water' || drink === 'sparkling' ? FRENCH_GLASS : null;
+}
+
+function decodeModel(m: typeof frenchGlass, scale: number) {
+  const q = new Uint16Array(base64ToBytes(m.positions).buffer);
+  const nq = new Int8Array(base64ToBytes(m.normals).buffer);
+  const idxBytes = base64ToBytes(m.indices).buffer;
+  const index = m.index32 ? new Uint32Array(idxBytes) : new Uint16Array(idxBytes);
+  // (The decoded buffers are padded to 4 bytes, so round down to whole vertices and triangles.)
+  const count = Math.floor(q.length / 3);
+  const indexCount = Math.floor(index.length / 3) * 3;
+  const pos = new Float32Array(count * 3);
+  const nor = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    for (let k = 0; k < 3; k++) {
+      pos[i * 3 + k] = (m.min[k] + (q[i * 3 + k] / 65535) * (m.max[k] - m.min[k])) * scale;
+      nor[i * 3 + k] = nq[i * 3 + k] / 127;
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setIndex(new THREE.BufferAttribute(index.slice(0, indexCount), 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function base64ToBytes(text: string) {
+  const lookup = new Uint8Array(128);
+  for (let i = 0; i < B64.length; i++) lookup[B64.charCodeAt(i)] = i;
+  let len = (text.length * 3) / 4;
+  if (text.endsWith('==')) len -= 2;
+  else if (text.endsWith('=')) len -= 1;
+  // A fresh, aligned buffer so it can be read as 16/32-bit numbers.
+  const out = new Uint8Array(Math.ceil(len / 4) * 4);
+  let o = 0;
+  for (let i = 0; i < text.length; i += 4) {
+    const a = lookup[text.charCodeAt(i)];
+    const b = lookup[text.charCodeAt(i + 1)];
+    const c = lookup[text.charCodeAt(i + 2)];
+    const d = lookup[text.charCodeAt(i + 3)];
+    out[o++] = (a << 2) | (b >> 4);
+    if (o < len) out[o++] = ((b & 15) << 4) | (c >> 2);
+    if (o < len) out[o++] = ((c & 3) << 6) | d;
+  }
+  return out.slice(0, Math.ceil(len / 4) * 4);
+}
+
+// MARK: - Lighting
+
+/**
+ * A soft studio for reflections: a light grey room with two tall softboxes and a bright
+ * ceiling, which is what gives the glass its white streaks.
+ */
+export function studioScene() {
+  const scene = new THREE.Scene();
+  const room = new THREE.SphereGeometry(10, 32, 16);
+  const colors: number[] = [];
+  const p = room.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const t = (p.getY(i) + 10) / 20; // 0 bottom, 1 top
+    const g = t > 0.5 ? 0.62 + (t - 0.5) * 2 * 0.33 : 0.45 + t * 2 * 0.17;
+    colors.push(g, g, g);
+  }
+  room.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  scene.add(new THREE.Mesh(room, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+
+  const white = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  const soft = new THREE.MeshBasicMaterial({ color: 0xb3b3b3, side: THREE.DoubleSide });
+  const panel = (w: number, h: number, x: number, y: number, z: number, m = white) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+    mesh.position.set(x, y, z);
+    mesh.lookAt(0, 0, 0);
+    scene.add(mesh);
+  };
+  panel(1.6, 5.5, -6, 0.5, 5); // tall softbox, front left
+  panel(1, 4.5, 6.5, 0.3, 3); // thinner softbox, front right
+  panel(0.8, 4, 1, 0, -8, soft); // dim strip behind
+  panel(14, 14, 0, 8.5, 0); // bright ceiling
+  return scene;
+}
