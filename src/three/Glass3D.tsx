@@ -30,8 +30,12 @@ export function Glass3D({ drink, control, onProblem }: { drink: DrinkId; control
   drinkRef.current = drink;
   const status = useRef({ started: false, frames: 0, stopped: false, frame: 0 });
 
+  // Keep the first problem: it's the real reason (later ones are just knock-on effects).
+  const firstProblem = useRef<string | null>(null);
   const report = (why: string) => {
     console.warn(`[Sip 3D] ${why}`);
+    if (firstProblem.current) return;
+    firstProblem.current = why;
     onProblem?.(why);
   };
 
@@ -53,6 +57,7 @@ export function Glass3D({ drink, control, onProblem }: { drink: DrinkId; control
     const s = status.current;
     s.started = true;
     try {
+      console.log(`[Sip 3D] started: ${gl.drawingBufferWidth}x${gl.drawingBufferHeight}, WebGL ${(gl as unknown as { supportsWebGL2?: boolean }).supportsWebGL2 === false ? '1' : '2'}`);
       const width = gl.drawingBufferWidth;
       const height = gl.drawingBufferHeight;
       // three.js wants a <canvas>; on the phone there isn't one, so give it a stand-in.
