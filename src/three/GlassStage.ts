@@ -15,14 +15,13 @@ export class GlassStage {
 
   private spinner = new THREE.Group(); // turns with your finger, springs back
   private holder = new THREE.Group(); // scales the glass to fit
-  private turntable = new THREE.Group(); // slowly sways the glass
+  private turntable = new THREE.Group(); // holds the glass and the drink together
   private liquid = new THREE.Mesh(new THREE.BufferGeometry());
   private parts: THREE.Mesh[] = [];
   private shape: LiquidShape | null = null;
   private slosh = new Slosh();
   private drink: DrinkId | null = null;
   private time = 0;
-  private sway = 0;
 
   // The little studio the glass and the drink reflect (see studioEnv.ts).
   private env = makeStudioEnv();
@@ -119,13 +118,10 @@ export class GlassStage {
     this.time += dt;
     const turned = spin.step(dt);
     this.spinner.rotation.set(turned.pitch, turned.yaw, 0);
-    // A gentle idle sway, which waits while you hold the glass.
-    if (!spin.drag) this.sway += dt;
-    this.turntable.rotation.y = -0.5 * Math.cos((Math.PI * this.sway) / 3.4);
 
     if (!this.shape) return;
-    // The water keeps level with the ground and sloshes as the glass tips, turns and sways.
-    const surface = this.slosh.step(fill, dt, turned.pitch, turned.yaw + this.turntable.rotation.y);
+    // The water keeps level with the ground and sloshes as you tip and turn the glass.
+    const surface = this.slosh.step(fill, dt, turned.pitch, turned.yaw);
     const { topY, floorY } = liquidGeometry(this.shape, surface, this.liquid.geometry);
     this.drinkMaterial.uniforms.uFloor.value = floorY;
     this.drinkMaterial.uniforms.uTop.value = topY;

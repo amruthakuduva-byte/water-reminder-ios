@@ -46,7 +46,7 @@ export class Slosh {
 
   /**
    * target: how full (0...1). pitch: how far the glass tips toward you. yaw: how far it's turned
-   * (finger spin plus the idle sway), both in radians.
+   * (from your finger), both in radians.
    */
   step(target: number, dt: number, pitch: number, yaw: number): Surface {
     dt = Math.min(Math.max(dt, 0), 1 / 30);
