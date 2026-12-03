@@ -12,45 +12,48 @@ struct GlassPicker: View {
     @State private var dragStart: Int?
 
     var body: some View {
-        VStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(LinearGradient(colors: [Color(red: 0.86, green: 0.88, blue: 0.92),
-                                                  Color(red: 0.92, green: 0.93, blue: 0.95)],
-                                         startPoint: .top, endPoint: .bottom))
-                Glass3DView(drink: drink, fill: Double(amount) / Double(Self.capacity))
-                    .id(drink)
-                    .transition(.opacity.combined(with: .scale(scale: 0.94)))
+        ZStack {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(LinearGradient(colors: [Color(red: 0.86, green: 0.88, blue: 0.92),
+                                              Color(red: 0.92, green: 0.93, blue: 0.95)],
+                                     startPoint: .top, endPoint: .bottom))
+            Glass3DView(drink: drink, fill: Double(amount) / Double(Self.capacity))
+                .id(drink)
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                .padding(.vertical, 12)
+
+            // The amount and a hint, tucked into the bottom of the card.
+            VStack(spacing: 6) {
+                Spacer()
+                Text(units.amount(amount))
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Theme.ink, in: Capsule())
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: amount)
+                Label("Drag to pour", systemImage: "chevron.up.chevron.down")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
             }
-            .frame(width: 170, height: 300)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        let start = dragStart ?? amount
-                        if dragStart == nil { dragStart = start }
-                        // About 260 pt of drag covers the whole glass.
-                        let raw = Double(start) - Double(value.translation.height) * Double(Self.capacity) / 260
-                        let snapped = Int((raw / Double(Self.step)).rounded()) * Self.step
-                        amount = min(max(snapped, Self.step), Self.capacity)
-                    }
-                    .onEnded { _ in dragStart = nil }
-            )
-
-            Text(units.amount(amount))
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .background(Theme.ink, in: Capsule())
-                .contentTransition(.numericText())
-                .animation(.snappy, value: amount)
-
-            Label("Drag to pour", systemImage: "chevron.up.chevron.down")
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+            .padding(.bottom, 14)
         }
-        .frame(width: 170)
+        .frame(maxWidth: .infinity)
+        .frame(height: 380)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let start = dragStart ?? amount
+                    if dragStart == nil { dragStart = start }
+                    // About 300 pt of drag covers the whole glass.
+                    let raw = Double(start) - Double(value.translation.height) * Double(Self.capacity) / 300
+                    let snapped = Int((raw / Double(Self.step)).rounded()) * Self.step
+                    amount = min(max(snapped, Self.step), Self.capacity)
+                }
+                .onEnded { _ in dragStart = nil }
+        )
         .accessibilityElement()
         .accessibilityLabel("Amount")
         .accessibilityValue(units.amount(amount))

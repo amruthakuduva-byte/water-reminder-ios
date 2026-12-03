@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Add a drink: drag on the glass to pour how much you had, pick the drink on the right, tap Add.
+/// Add a drink: drag on the glass to pour how much you had, pick the drink below it, tap Add.
 struct AddDrinkSheet: View {
     @EnvironmentObject private var store: WaterStore
     @Environment(\.dismiss) private var dismiss
@@ -29,11 +29,18 @@ struct AddDrinkSheet: View {
             .foregroundStyle(Theme.ink)
             .padding(.top, 28)
 
-            HStack(alignment: .top, spacing: 12) {
-                GlassPicker(amount: $amount, drink: drink, units: store.units)
-                drinkList
-            }
-            .padding(.top, 20)
+            GlassPicker(amount: $amount, drink: drink, units: store.units)
+                .padding(.top, 20)
+
+            drinkRow
+                .padding(.top, 14)
+
+            Text("After this: \(store.units.big(store.todayMl + amount)) of \(store.units.amount(store.goalMl))")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+                .contentTransition(.numericText())
+                .frame(maxWidth: .infinity)
+                .padding(.top, 12)
 
             Spacer(minLength: 16)
 
@@ -52,13 +59,9 @@ struct AddDrinkSheet: View {
         .onAppear { amount = startAmount(for: drink) }
     }
 
-    private var drinkList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Drink")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.top, 8)
-
+    /// The drinks in one row under the glass.
+    private var drinkRow: some View {
+        HStack(spacing: 8) {
             ForEach(choices) { item in
                 let on = item == drink
                 Button {
@@ -67,35 +70,25 @@ struct AddDrinkSheet: View {
                         amount = startAmount(for: item)
                     }
                 } label: {
-                    HStack(spacing: 10) {
+                    VStack(spacing: 6) {
                         Circle()
                             .fill(item.color)
                             .overlay(Circle().strokeBorder(.white.opacity(on ? 0.9 : 0), lineWidth: 2))
-                            .frame(width: 16, height: 16)
+                            .frame(width: 18, height: 18)
                         Text(item.name)
-                        Spacer(minLength: 0)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
+                    .foregroundStyle(on ? .white : Theme.ink)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 64)
+                    .background(on ? Theme.ink : Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                .buttonStyle(.variant(on ? .default : .secondary, size: .lg, block: true))
+                .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
-
-            Card(.filled, size: .sm) {
-                CardContent {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("After this")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        Text("\(store.units.big(store.todayMl + amount)) of \(store.units.amount(store.goalMl))")
-                            .font(.system(size: 17, weight: .bold))
-                            .foregroundStyle(Theme.ink)
-                            .contentTransition(.numericText())
-                    }
-                }
-            }
-            .padding(.top, 8)
         }
-        .frame(maxWidth: .infinity)
     }
 
     private func startAmount(for drink: Drink) -> Int {
