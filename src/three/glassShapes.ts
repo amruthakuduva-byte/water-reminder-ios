@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { DrinkId } from '../drinks';
 import { frenchGlass } from './models/frenchGlass';
+import type { Surface } from './physics';
 
 // The glasses, built in code by spinning an outline around the middle (like a potter's wheel),
 // plus the downloaded French Water Glass for water. The drink inside is its own mesh that
@@ -169,30 +170,43 @@ export function liquidShapeFor(p: GlassProfile): LiquidShape {
   };
 }
 
+/** How many rings the drink's top has, from the middle out (more = smoother waves). */
+const TOP_RINGS = 16;
+/** Vertices in the top of the drink (they come first in the mesh). */
+export const TOP_VERTICES = (TOP_RINGS + 1) * (SEGMENTS + 1);
+
 /**
- * The drink: a wavy top, a side that follows the glass down, and a bottom.
- * Call again every frame with the same geometry to move it.
+ * The drink: a top that follows the physics (level with the ground, sloshing, ripples,
+ * and a soft meniscus where it climbs the glass), a side that follows the glass down,
+ * and a bottom. Call again every frame with the same geometry to move it.
  */
-export function liquidGeometry(
-  shape: LiquidShape,
-  level: number,
-  tilt: number,
-  ripple: number,
-  time: number,
-  into?: THREE.BufferGeometry,
-) {
-  const topY = shape.floor + Math.max(level, 0.02) * (shape.full - shape.floor);
+export function liquidGeometry(shape: LiquidShape, surface: Surface, into?: THREE.BufferGeometry) {
+  const topY = shape.floor + Math.max(surface.level, 0.02) * (shape.full - shape.floor);
   const floorY = shape.floor + 0.3;
   const rTop = shape.inner(topY);
-  const wave = (r: number, angle: number) => {
-    const edge = r / Math.max(rTop, 0.001);
-    return (
-      tilt * r * Math.cos(angle) +
-      ripple * edge * (0.6 * Math.sin(3 * angle + time * 2.4) + 0.4 * Math.sin(5 * angle - time * 3.1)) +
-      ripple * 0.5 * Math.sin(r * 0.35 - time * 3)
-    );
+  const { slopeX, slopeZ, ring, ringAge, swirl, swirlAngle, time } = surface;
+
+  // Meniscus: water creeps a little way up the glass at the edge.
+  const meniscusHeight = rTop * 0.045;
+  const meniscusWidth = rTop * 0.06;
+
+  /** Height of the surface above `topY` at a point (x, z) inside the glass. */
+  const height = (x: number, z: number) => {
+    const r = Math.min(Math.hypot(x, z), rTop);
+    const u = r / Math.max(rTop, 0.001); // 0 middle, 1 edge
+    const angle = Math.atan2(z, x);
+    let h = slopeX * x + slopeZ * z;
+    // Ripples running out from a pour.
+    if (ring > 0.0002) h += rTop * ring * Math.sin(u * 14 - ringAge * 11) * Math.exp(-ringAge * 0.6) * (0.35 + 0.65 * u);
+    // A swirl from spinning the glass, strongest at the edge.
+    h += rTop * swirl * u * u * Math.cos(2 * (angle - swirlAngle));
+    // A faint, slow shimmer so it never looks frozen.
+    h += rTop * 0.004 * u * u * Math.sin(3 * angle + time * 1.3);
+    h += meniscusHeight * Math.exp(-(rTop - r) / meniscusWidth);
+    return h;
   };
-  const topPoints = range(12, (t) => ({ r: rTop * t, y: topY }));
+
+  const topPoints = range(TOP_RINGS, (t) => ({ r: rTop * Math.sqrt(t), y: topY }));
   const steps = 24;
   const sidePoints = range(steps, (t) => {
     const yy = topY - (topY - floorY) * t;
@@ -200,14 +214,40 @@ export function liquidGeometry(
   });
   const rFloor = shape.inner(floorY);
   const bottom = range(6, (t) => ({ r: rFloor * (1 - t), y: floorY }));
-  return lathe(
+  const geometry = lathe(
     [
-      { points: topPoints, offset: (i, angle) => wave(topPoints[i].r, angle) },
-      { points: sidePoints, offset: (i, angle) => wave(rTop, angle) * (1 - i / steps) },
+      { points: topPoints, offset: (i, angle) => height(topPoints[i].r * Math.cos(angle), topPoints[i].r * Math.sin(angle)) },
+      {
+        points: sidePoints,
+        // The side's top edge meets the surface; lower down it fades to the glass's shape.
+        offset: (i, angle) => height(rTop * Math.cos(angle), rTop * Math.sin(angle)) * Math.max(0, 1 - (i / steps) * 4),
+      },
       { points: bottom },
     ],
     into,
   );
+
+  // Proper normals for the top, from the slope of the surface, so highlights move with the waves.
+  const pos = geometry.getAttribute('position') as THREE.BufferAttribute;
+  const nor = geometry.getAttribute('normal') as THREE.BufferAttribute;
+  const e = rTop * 0.02;
+  for (let v = 0; v < TOP_VERTICES; v++) {
+    const x = pos.getX(v);
+    const z = pos.getZ(v);
+    const dx = (height(x + e, z) - height(x - e, z)) / (2 * e);
+    const dz = (height(x, z + e) - height(x, z - e)) / (2 * e);
+    const len = Math.hypot(dx, 1, dz);
+    nor.setXYZ(v, -dx / len, 1 / len, -dz / len);
+  }
+  nor.needsUpdate = true;
+
+  // Mark which vertices are the top (the shader makes the surface brighter and glossier).
+  if (!geometry.getAttribute('aTop')) {
+    const top = new Float32Array(pos.count);
+    top.fill(1, 0, TOP_VERTICES);
+    geometry.setAttribute('aTop', new THREE.BufferAttribute(top, 1));
+  }
+  return { geometry, topY, floorY };
 }
 
 // MARK: - The downloaded water glass

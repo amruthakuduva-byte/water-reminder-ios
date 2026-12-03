@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { DRINKS, DrinkId } from '../drinks';
 import { glassGeometry, liquidGeometry, LiquidShape, liquidShapeFor, modelFor, PROFILES } from './glassShapes';
+import { makeLiquidMaterial, setLiquidLook } from './liquidMaterial';
 import { Slosh, Spin } from './physics';
+import { makeStudioEnv } from './studioEnv';
 
 /**
  * The 3D scene for one glass: lights, the glass, and the drink inside.
@@ -22,24 +24,24 @@ export class GlassStage {
   private time = 0;
   private sway = 0;
 
-  // Clear glass: a light blue-grey tint so it reads on white, see-through, with bright highlights.
-  // (Simple "Phong" materials: they work on every phone, no reflection maps needed.)
+  // The little studio the glass and the drink reflect (see studioEnv.ts).
+  private env = makeStudioEnv();
+  // Clear glass: a light blue-grey tint so it reads on white, see-through, with crisp highlights
+  // and the studio mirrored in it. (A "Phong" material with a plain cube map: works on every phone.)
   private glassMaterial = new THREE.MeshPhongMaterial({
+    envMap: this.env,
+    combine: THREE.MixOperation,
+    reflectivity: 0.12,
     color: new THREE.Color('#cfdcf5'),
     specular: new THREE.Color('#ffffff'),
-    shininess: 140,
+    shininess: 220,
     transparent: true,
     opacity: 0.28,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  // The drink: smooth and a little glossy, with a glow so it stays bright behind the glass.
-  private drinkMaterial = new THREE.MeshPhongMaterial({
-    specular: new THREE.Color('#5a5a5a'),
-    shininess: 60,
-    emissiveIntensity: 0.25,
-    side: THREE.DoubleSide,
-  });
+  // The drink: see-through, glossy on top, deeper colour lower down (see liquidMaterial.ts).
+  private drinkMaterial = makeLiquidMaterial(this.env);
 
   constructor() {
     this.camera.position.set(0, 0.78, 3.9);
@@ -76,8 +78,7 @@ export class GlassStage {
     if (drink === this.drink) return;
     this.drink = drink;
     const d = DRINKS[drink];
-    this.drinkMaterial.color.set(d.color);
-    this.drinkMaterial.emissive.set(d.soft);
+    setLiquidLook(this.drinkMaterial, d.liquid);
 
     for (const part of this.parts) {
       this.turntable.remove(part);
@@ -123,10 +124,11 @@ export class GlassStage {
     this.turntable.rotation.y = -0.5 * Math.cos((Math.PI * this.sway) / 3.4);
 
     if (!this.shape) return;
-    const state = this.slosh.step(fill, dt);
-    // Turning the glass stirs the surface a little.
-    const ripple = state.ripple + Math.min(turned.speed * 0.5, 2.5);
-    liquidGeometry(this.shape, state.level, state.tilt, ripple, this.time, this.liquid.geometry);
+    // The water keeps level with the ground and sloshes as the glass tips, turns and sways.
+    const surface = this.slosh.step(fill, dt, turned.pitch, turned.yaw + this.turntable.rotation.y);
+    const { topY, floorY } = liquidGeometry(this.shape, surface, this.liquid.geometry);
+    this.drinkMaterial.uniforms.uFloor.value = floorY;
+    this.drinkMaterial.uniforms.uTop.value = topY;
   }
 
   dispose() {
@@ -134,6 +136,7 @@ export class GlassStage {
     this.liquid.geometry.dispose();
     this.glassMaterial.dispose();
     this.drinkMaterial.dispose();
+    this.env.dispose();
   }
 
   private addPart(geometry: THREE.BufferGeometry, x: number, y: number, own: boolean) {

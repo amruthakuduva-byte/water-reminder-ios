@@ -1,38 +1,129 @@
-// Two tiny physics steps used by the 3D glass. Tweak the numbers to change the feel.
+// The physics behind the 3D glass: the drink sloshing, and the glass turning in your hand.
+
+/** What the drink's surface is doing right now, in the glass's own frame. */
+export type Surface = {
+  level: number; // 0...1 of the way up the glass
+  slopeX: number; // surface height change per unit across the glass (x)
+  slopeZ: number; // ...and front to back (z)
+  ring: number; // ripples spreading out from a pour (fraction of the radius)
+  ringAge: number; // seconds since the last pour
+  swirl: number; // a two-hump wave from turning the glass (fraction of the radius)
+  swirlAngle: number; // which way the swirl faces
+  time: number;
+};
 
 /**
- * The drink level springs toward the target, and quick changes make the surface
- * tilt and wobble before it settles.
+ * The drink as a little physics toy. The surface always wants to stay level with the ground,
+ * whichever way the glass is tipped. Moving the glass pushes the water, which overshoots,
+ * sloshes back and forth and settles, like a pendulum with friction.
+ * Tweak the numbers to change the feel.
  */
 export class Slosh {
-  private level = -1;
-  private velocity = 0;
-  private tilt = 0;
-  private tiltVelocity = 0;
+  static sloshHz = 1.9; // how fast the water rocks from side to side
+  static sloshDamping = 0.07; // 0 = rocks forever, 1 = no rocking at all
+  static pushFromTipping = 0.35; // how much tipping the glass throws the water
+  static pushFromTurning = 0.03; // how much spinning the glass throws the water
+  static swirlFromTurning = 0.0004; // how much spinning the glass stirs the edges
+  static rippleFromPour = 0.9;
+  static maxSlope = 0.55;
 
-  step(target: number, dt: number) {
+  private level = -1;
+  private levelVelocity = 0;
+  // How far the surface is off level, in the room's frame (not the glass's).
+  private offX = 0;
+  private offZ = 0;
+  private offVX = 0;
+  private offVZ = 0;
+  private lastPitchV = 0;
+  private lastYawV = 0;
+  private lastPitch = 0;
+  private lastYaw = 0;
+  private ring = 0;
+  private ringAge = 10;
+  private swirl = 0;
+  private swirlAngle = 0;
+  private time = 0;
+
+  /**
+   * target: how full (0...1). pitch: how far the glass tips toward you. yaw: how far it's turned
+   * (finger spin plus the idle sway), both in radians.
+   */
+  step(target: number, dt: number, pitch: number, yaw: number): Surface {
+    dt = Math.min(Math.max(dt, 0), 1 / 30);
+    this.time += dt;
     if (this.level < 0) {
       this.level = target;
-      return { level: target, tilt: 0, ripple: 0.8 };
+      this.lastPitch = pitch;
+      this.lastYaw = yaw;
     }
-    dt = Math.min(Math.max(dt, 0), 1 / 30);
+    if (dt > 0) {
+      // Level: a soft spring. A quick change sends ripples out from the middle.
+      const k = 60;
+      const c = 13;
+      const accel = k * (target - this.level) - c * this.levelVelocity;
+      this.levelVelocity += accel * dt;
+      this.level += this.levelVelocity * dt;
+      const pour = Math.abs(this.levelVelocity) * dt * Slosh.rippleFromPour;
+      if (pour > 0.0005) {
+        this.ring = Math.min(this.ring + pour, 0.05);
+        this.ringAge = Math.min(this.ringAge, 0.05);
+      }
 
-    // Level: a soft spring.
-    const k = 70;
-    const c = 13;
-    const accel = k * (target - this.level) - c * this.velocity;
-    this.velocity += accel * dt;
-    this.level += this.velocity * dt;
+      // How the glass itself is moving.
+      const pitchV = (pitch - this.lastPitch) / dt;
+      const yawV = (yaw - this.lastYaw) / dt;
+      const pitchA = (pitchV - this.lastPitchV) / dt;
+      const yawA = (yawV - this.lastYawV) / dt;
+      this.lastPitch = pitch;
+      this.lastYaw = yaw;
+      this.lastPitchV = pitchV;
+      this.lastYawV = yawV;
 
-    // Tilt: pushed by the pour, then wobbles back to flat.
-    const kt = 110;
-    const ct = 3.2;
-    const tiltAccel = -kt * this.tilt - ct * this.tiltVelocity - accel * 0.012;
-    this.tiltVelocity += tiltAccel * dt;
-    this.tilt = Math.min(Math.max(this.tilt + this.tiltVelocity * dt, -0.22), 0.22);
+      // The water lags behind the glass: a jolt pushes it the other way.
+      const facing = yaw;
+      const push = -pitchA * Slosh.pushFromTipping * dt;
+      const turnPush = -yawA * Slosh.pushFromTurning * dt;
+      // Tipping pushes front-to-back; turning pushes sideways (in the room's frame).
+      const kickX = turnPush * Math.cos(facing);
+      const kickZ = push + turnPush * Math.sin(facing);
 
-    const ripple = 0.8 + Math.min(Math.abs(this.tiltVelocity) * 1.6, 3.5);
-    return { level: Math.min(Math.max(this.level, 0), 1.02), tilt: this.tilt, ripple };
+      // A damped spring pulls the surface back to level.
+      const w = 2 * Math.PI * Slosh.sloshHz;
+      const z = Slosh.sloshDamping;
+      this.offVX += (-w * w * this.offX - 2 * z * w * this.offVX) * dt + kickX;
+      this.offVZ += (-w * w * this.offZ - 2 * z * w * this.offVZ) * dt + kickZ;
+      this.offX += this.offVX * dt;
+      this.offZ += this.offVZ * dt;
+
+      // Spinning stirs a gentle two-hump wave that dies away.
+      this.swirl = Math.min(this.swirl + Math.abs(yawA) * Slosh.swirlFromTurning * dt, 0.035);
+      this.swirl *= Math.exp(-dt * 1.4);
+      this.swirlAngle += dt * 4.5;
+      this.ring *= Math.exp(-dt * 1.6);
+      this.ringAge += dt;
+    }
+
+    // Level with the ground: work out which way is up from inside the tipped, turned glass.
+    const t = Math.tan(pitch);
+    const levelX = -t * Math.sin(yaw);
+    const levelZ = t * Math.cos(yaw);
+    // ...plus the slosh, turned from the room's frame into the glass's frame.
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const offX = this.offX * c - this.offZ * s;
+    const offZ = this.offX * s + this.offZ * c;
+    const clamp = (v: number) => Math.min(Math.max(v, -Slosh.maxSlope), Slosh.maxSlope);
+
+    return {
+      level: Math.min(Math.max(this.level, 0), 1.02),
+      slopeX: clamp(levelX + offX),
+      slopeZ: clamp(levelZ + offZ),
+      ring: this.ring,
+      ringAge: this.ringAge,
+      swirl: this.swirl,
+      swirlAngle: this.swirlAngle - yaw,
+      time: this.time,
+    };
   }
 }
 
