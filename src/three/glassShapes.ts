@@ -165,9 +165,43 @@ export function glassGeometry(p: GlassProfile) {
 export function liquidShapeFor(p: GlassProfile): LiquidShape {
   return {
     floor: p.bottom - p.floor,
-    full: p.bottom - (p.top + 12),
+    full: p.bottom - (p.top + 6), // just under the rim
     inner: (y) => Math.max(p.radius(p.bottom - y) - p.wall - 0.6, 0.5),
   };
+}
+
+/**
+ * How high the drink stands when the glass is `fill` full (0...1), by volume, not height:
+ * a glass that's wider at the top fills more slowly near the rim, like a real one.
+ */
+const heightTables = new WeakMap<LiquidShape, Float32Array>();
+function heightFor(shape: LiquidShape, fill: number) {
+  let table = heightTables.get(shape);
+  if (!table) {
+    // Volume of each thin slice, added up from the floor to the "full" line.
+    const n = 200;
+    const dy = (shape.full - shape.floor) / n;
+    const volume = new Float32Array(n + 1);
+    for (let i = 1; i <= n; i++) {
+      const r = shape.inner(shape.floor + (i - 0.5) * dy);
+      volume[i] = volume[i - 1] + r * r * dy;
+    }
+    for (let i = 0; i <= n; i++) volume[i] /= volume[n];
+    table = volume;
+    heightTables.set(shape, table);
+  }
+  const n = table.length - 1;
+  const span = shape.full - shape.floor;
+  if (fill >= 1) return shape.full + (fill - 1) * span; // a slosh above the line
+  let lo = 0;
+  let hi = n;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (table[mid] < fill) lo = mid;
+    else hi = mid;
+  }
+  const t = (fill - table[lo]) / Math.max(table[hi] - table[lo], 1e-6);
+  return shape.floor + ((lo + t) / n) * span;
 }
 
 /** How many rings the drink's top has, from the middle out (more = smoother waves). */
@@ -181,7 +215,7 @@ export const TOP_VERTICES = (TOP_RINGS + 1) * (SEGMENTS + 1);
  * and a bottom. Call again every frame with the same geometry to move it.
  */
 export function liquidGeometry(shape: LiquidShape, surface: Surface, into?: THREE.BufferGeometry) {
-  const topY = shape.floor + Math.max(surface.level, 0.02) * (shape.full - shape.floor);
+  const topY = heightFor(shape, Math.max(surface.level, 0.02));
   const floorY = shape.floor + 0.3;
   const rTop = shape.inner(topY);
   const { slopeX, slopeZ, ring, ringAge, swirl, swirlAngle, time } = surface;
@@ -270,11 +304,11 @@ export const FRENCH_GLASS: ModelGlass = {
   liquid: (() => {
     // Inside radius measured from the model's faceted wall, kept just inside the flats.
     const table = [
-      [20, 68], [28, 78], [40, 88], [100, 90], [140, 94], [170, 99], [200, 107], [226, 116],
+      [20, 68], [28, 78], [40, 88], [100, 90], [140, 94], [170, 99], [200, 107], [226, 116], [240, 120], [290, 123],
     ];
     return {
       floor: 20,
-      full: 222,
+      full: 284, // just under the lip (the rim is at 300)
       inner: (y: number) => {
         const i = table.findIndex(([ty]) => ty >= y);
         if (i === -1) return table[table.length - 1][1];
