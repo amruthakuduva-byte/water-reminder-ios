@@ -296,37 +296,3 @@ function base64ToBytes(text: string) {
   }
   return out.slice(0, Math.ceil(len / 4) * 4);
 }
-
-// MARK: - Lighting
-
-/**
- * A soft studio for reflections: a light grey room with two tall softboxes and a bright
- * ceiling, which is what gives the glass its white streaks.
- */
-export function studioScene() {
-  const scene = new THREE.Scene();
-  const room = new THREE.SphereGeometry(10, 32, 16);
-  const colors: number[] = [];
-  const p = room.getAttribute('position');
-  for (let i = 0; i < p.count; i++) {
-    const t = (p.getY(i) + 10) / 20; // 0 bottom, 1 top
-    const g = t > 0.5 ? 0.62 + (t - 0.5) * 2 * 0.33 : 0.45 + t * 2 * 0.17;
-    colors.push(g, g, g);
-  }
-  room.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  scene.add(new THREE.Mesh(room, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
-
-  const white = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
-  const soft = new THREE.MeshBasicMaterial({ color: 0xb3b3b3, side: THREE.DoubleSide });
-  const panel = (w: number, h: number, x: number, y: number, z: number, m = white) => {
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
-    mesh.position.set(x, y, z);
-    mesh.lookAt(0, 0, 0);
-    scene.add(mesh);
-  };
-  panel(1.6, 5.5, -6, 0.5, 5); // tall softbox, front left
-  panel(1, 4.5, 6.5, 0.3, 3); // thinner softbox, front right
-  panel(0.8, 4, 1, 0, -8, soft); // dim strip behind
-  panel(14, 14, 0, 8.5, 0); // bright ceiling
-  return scene;
-}

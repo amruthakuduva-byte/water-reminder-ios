@@ -29,6 +29,7 @@ export function GlassPicker({
 }) {
   const control = useGlassControl(amount / CAPACITY);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const [problem, setProblem] = useState<string | null>(null);
 
   // Keep the latest values for the gesture, which is made once.
   const latest = useRef({ amount, onChange });
@@ -101,8 +102,15 @@ export function GlassPicker({
         </Svg>
       )}
       <View style={[StyleSheet.absoluteFill, { top: 12, bottom: 12 }]} pointerEvents="none">
-        <Glass3D key={drink} drink={drink} control={control} />
+        <Glass3D key={drink} drink={drink} control={control} onProblem={setProblem} />
       </View>
+      {problem && (
+        // If the 3D glass can't start, say why (so it can be fixed) instead of showing an empty card.
+        <View style={styles.problem} pointerEvents="none">
+          <Text style={styles.problemTitle}>The 3D glass couldn't load</Text>
+          <Text style={styles.problemText}>{problem}</Text>
+        </View>
+      )}
 
       {/* The amount and a hint, tucked into the bottom of the card. */}
       <View style={styles.bottom} pointerEvents="none">
@@ -120,5 +128,8 @@ const styles = StyleSheet.create({
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 14, alignItems: 'center', gap: 6 },
   pill: { backgroundColor: theme.ink, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   pillText: { color: '#fff', fontSize: 17, fontWeight: weight.bold, fontVariant: ['tabular-nums'] },
+  problem: { position: 'absolute', left: 20, right: 20, top: 24, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.85)' },
+  problemTitle: { fontSize: 15, fontWeight: weight.semibold, color: theme.ink },
+  problemText: { fontSize: 12, color: theme.grey, marginTop: 4 },
   hint: { fontSize: 12, fontWeight: weight.medium, color: theme.grey },
 });

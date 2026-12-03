@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { Component, ReactNode, useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import * as THREE from 'three';
 import { DRINKS, DrinkId } from '../drinks';
-import { Canvas, useFrame, useThree } from './GlassCanvas';
-import { glassGeometry, liquidGeometry, LiquidShape, liquidShapeFor, modelFor, PROFILES, studioScene } from './glassShapes';
+import { Canvas, useFrame } from './GlassCanvas';
+import { glassGeometry, liquidGeometry, LiquidShape, liquidShapeFor, modelFor, PROFILES } from './glassShapes';
 import { Slosh, Spin } from './physics';
 
 /** Shared between the drag gesture and the 3D scene, without re-rendering React on every move. */
@@ -21,73 +21,90 @@ export function useGlassControl(fill: number): GlassControl {
 /**
  * A real 3D glass of the picked drink. The drink inside ripples, tilts and sloshes when
  * the amount changes, and the glass turns with your finger and springs back when you let go.
+ *
+ * If the 3D view can't start, `onProblem` is called with the reason, so the card can show it.
  */
-export function Glass3D({ drink, control }: { drink: DrinkId; control: GlassControl }) {
+export function Glass3D({ drink, control, onProblem }: { drink: DrinkId; control: GlassControl; onProblem?: (why: string) => void }) {
+  const report = (why: string) => {
+    console.warn(`[Sip 3D] ${why}`);
+    onProblem?.(why);
+  };
   return (
     // Touches go to the card around the glass, not the 3D view.
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Canvas
-        flat
-        gl={{ antialias: true, alpha: true }}
-        camera={{ fov: 24, near: 0.05, far: 50, position: [0, 0.78, 3.9] }}
-        onCreated={({ camera, gl }) => {
-          camera.lookAt(0, -0.03, 0);
-          gl.setClearColor(0x000000, 0);
-        }}
-      >
-        <GlassScene drink={drink} control={control} />
-      </Canvas>
+      <CatchProblems onProblem={report}>
+        <Canvas
+          gl={{ antialias: true, alpha: true }}
+          camera={{ fov: 24, near: 0.05, far: 50, position: [0, 0.78, 3.9] }}
+          onCreated={({ camera, gl }) => {
+            camera.lookAt(0, -0.03, 0);
+            gl.setClearColor(0x000000, 0);
+            gl.toneMapping = THREE.NoToneMapping;
+            // Tell us (and the screen) if a shader can't be built on this device.
+            gl.debug.onShaderError = (ctx, program, vertex, fragment) => {
+              const log = [ctx.getProgramInfoLog(program), ctx.getShaderInfoLog(vertex), ctx.getShaderInfoLog(fragment)]
+                .filter(Boolean)
+                .join(' | ');
+              report(`shader error: ${log.slice(0, 300) || 'unknown'}`);
+            };
+          }}
+        >
+          <GlassScene drink={drink} control={control} onProblem={report} />
+        </Canvas>
+      </CatchProblems>
     </View>
   );
 }
 
-function GlassScene({ drink, control }: { drink: DrinkId; control: GlassControl }) {
-  const { gl, scene } = useThree();
+/** Stops a 3D crash from taking the whole sheet down, and says what went wrong. */
+class CatchProblems extends Component<{ onProblem: (why: string) => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    this.props.onProblem(error instanceof Error ? error.message : String(error));
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+function GlassScene({ drink, control, onProblem }: { drink: DrinkId; control: GlassControl; onProblem: (why: string) => void }) {
   const spinner = useRef<THREE.Group>(null);
   const turntable = useRef<THREE.Group>(null);
   const liquid = useRef<THREE.Mesh>(null);
   const slosh = useMemo(() => new Slosh(), [drink]); // eslint-disable-line react-hooks/exhaustive-deps
-  const clock = useRef({ time: 0, sway: 0 });
+  const clock = useRef({ time: 0, sway: 0, frames: 0 });
 
-  // Reflections from a soft studio, made once.
+  // If nothing has been drawn after a few seconds, say so instead of showing an empty card.
   useEffect(() => {
-    try {
-      const pmrem = new THREE.PMREMGenerator(gl);
-      const env = pmrem.fromScene(studioScene(), 0.04).texture;
-      scene.environment = env;
-      pmrem.dispose();
-      return () => {
-        scene.environment = null;
-        env.dispose();
-      };
-    } catch {
-      // Some devices can't make the reflection map. The lights below still work.
-    }
-  }, [gl, scene]);
+    const timer = setTimeout(() => {
+      if (clock.current.frames === 0) onProblem('no frames were drawn');
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const materials = useMemo(() => {
     const d = DRINKS[drink];
-    // Clear glass: a light blue-grey tint so it reads on white, see-through, glossy.
-    const glass = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#d4e0f7'),
-      roughness: 0.05,
-      metalness: 0,
-      clearcoat: 1,
-      clearcoatRoughness: 0.05,
-      envMapIntensity: 1.6,
+    // Clear glass: a light blue-grey tint so it reads on white, see-through, with bright highlights.
+    // (Simple "Phong" materials: they work on every phone, no reflection maps needed.)
+    const glass = new THREE.MeshPhongMaterial({
+      color: new THREE.Color('#cfdcf5'),
+      specular: new THREE.Color('#ffffff'),
+      shininess: 140,
       transparent: true,
-      opacity: 0.24,
+      opacity: 0.28,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
     // The drink: smooth and a little glossy, with a glow so it stays bright behind the glass.
-    const drinkMaterial = new THREE.MeshStandardMaterial({
+    const drinkMaterial = new THREE.MeshPhongMaterial({
       color: new THREE.Color(d.color),
       emissive: new THREE.Color(d.soft),
-      emissiveIntensity: 0.2,
-      roughness: 0.3,
-      metalness: 0,
-      envMapIntensity: 0.45,
+      emissiveIntensity: 0.25,
+      specular: new THREE.Color('#5a5a5a'),
+      shininess: 60,
       side: THREE.DoubleSide,
     });
     return { glass, drink: drinkMaterial };
@@ -137,6 +154,7 @@ function GlassScene({ drink, control }: { drink: DrinkId; control: GlassControl 
     const dt = Math.min(delta, 1 / 30);
     const c = clock.current;
     c.time += dt;
+    c.frames++;
     const turned = control.spin.step(dt);
     if (spinner.current) spinner.current.rotation.set(turned.pitch, turned.yaw, 0);
     // A gentle idle sway, which waits while you hold the glass.
@@ -153,9 +171,12 @@ function GlassScene({ drink, control }: { drink: DrinkId; control: GlassControl 
 
   return (
     <>
-      <directionalLight position={[-2.5, 3, 2]} intensity={1.6} />
-      <directionalLight position={[3, 1, 1.5]} intensity={0.5} />
-      <ambientLight intensity={0.55} />
+      {/* A soft studio: a key light, a fill, and lights behind for the bright edges of the glass. */}
+      <directionalLight position={[-2.5, 3, 2]} intensity={2.2} />
+      <directionalLight position={[3, 1, 1.5]} intensity={0.8} />
+      <directionalLight position={[2, 2, -3]} intensity={1.4} />
+      <directionalLight position={[-3, 0.5, -2]} intensity={0.8} />
+      <hemisphereLight args={['#ffffff', '#b8bcc8', 1.1]} />
       <group ref={spinner}>
         <group scale={built.scale} position={[built.shiftX * built.scale, -0.5 * built.height * built.scale, 0]}>
           <group ref={turntable}>
