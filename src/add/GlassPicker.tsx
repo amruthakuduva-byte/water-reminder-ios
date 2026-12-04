@@ -58,8 +58,6 @@ export function GlassPicker({
           }
           const raw = drag.current.start - (g.dy * CAPACITY) / POUR_DISTANCE;
           const snapped = Math.min(Math.max(Math.round(raw / STEP) * STEP, STEP), CAPACITY);
-          // Keep dragging up past a full glass and the water runs over the rim (the amount stays full).
-          control.over = Math.min(Math.max((raw - CAPACITY) / (CAPACITY * 0.12), 0), 1);
           if (snapped !== latest.current.amount) {
             buzz('select');
             latest.current.onChange(snapped);
@@ -67,12 +65,10 @@ export function GlassPicker({
         },
         onPanResponderRelease: () => {
           control.spin.drag = null;
-          control.over = 0;
           drag.current.turning = null;
         },
         onPanResponderTerminate: () => {
           control.spin.drag = null;
-          control.over = 0;
           drag.current.turning = null;
         },
       }),
