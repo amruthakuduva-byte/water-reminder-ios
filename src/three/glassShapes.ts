@@ -30,6 +30,7 @@ export type LiquidShape = {
   full: number; // the highest it goes
   inner: (y: number) => number; // inside radius at a height
   squareness?: number; // 2 = round (default); 4 = a rounded square (the carton)
+  turn?: number; // turn the square round the middle (radians): the carton sits diamond-wise
 };
 
 const straight = (top: number, span: number, base: number, flare: number) => (y: number) =>
@@ -284,14 +285,19 @@ export function liquidGeometry(shape: LiquidShape, surface: Surface, into?: THRE
   // A square-ish container: stretch the round drink out into a rounded square.
   if (shape.squareness && shape.squareness > 2) {
     const n = shape.squareness;
+    const turn = shape.turn ?? 0;
     for (let v = 0; v < pos.count; v++) {
       const x = pos.getX(v);
       const z = pos.getZ(v);
       const r = Math.hypot(x, z);
       if (r < 1e-6) continue;
       const f = 1 / Math.pow(Math.pow(Math.abs(x / r), n) + Math.pow(Math.abs(z / r), n), 1 / n);
-      pos.setX(v, x * f);
-      pos.setZ(v, z * f);
+      const sx = x * f;
+      const sz = z * f;
+      const c = Math.cos(turn);
+      const sn = Math.sin(turn);
+      pos.setX(v, sx * c - sz * sn);
+      pos.setZ(v, sx * sn + sz * c);
     }
     pos.needsUpdate = true;
   }
@@ -424,8 +430,9 @@ export const MILK_CARTON: ModelGlass = {
   liquid: {
     floor: 8,
     full: 250, // a good way up the box (the roof starts at 286)
-    inner: () => 70,
+    inner: () => 54, // the carton is a square standing on its corner, about 60 from the middle to each face
     squareness: 6,
+    turn: Math.PI / 4 + 0.07,
   },
 };
 
