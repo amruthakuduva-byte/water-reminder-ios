@@ -22,7 +22,7 @@ export type LiquidLook = {
 };
 
 export const DRINKS: Record<DrinkId, Drink> = {
-  milk: { id: 'milk', name: 'Milk', defaultMl: 200, color: '#E6DED1', soft: '#F5F0E6', liquid: { deep: '#F1ECE2', shallow: '#FBF8F2', surface: '#FFFFFF', clarity: 0.03 } },
+  milk: { id: 'milk', name: 'Milk', defaultMl: 200, color: '#E6DED1', soft: '#F5F0E6', liquid: { deep: '#F2E4C8', shallow: '#F8EEDA', surface: '#FFF9EC', clarity: 0.03 } },
   tea: { id: 'tea', name: 'Tea', defaultMl: 300, color: '#D9994F', soft: '#F0CC94', liquid: { deep: '#B8680A', shallow: '#DE9A34', surface: '#F0B84E', clarity: 0.1 } },
   coffee: { id: 'coffee', name: 'Coffee', defaultMl: 250, color: '#A87040', soft: '#DBB596', liquid: { deep: '#FFF7EA', shallow: '#E6A05C', surface: '#EDB878', clarity: 0.12, art: true } },
   water: { id: 'water', name: 'Water', defaultMl: 250, color: '#4A8FF5', soft: '#8CBDF7', liquid: { deep: '#7BABD8', shallow: '#B3D2EA', surface: '#E3F0FA', clarity: 0.9 } },

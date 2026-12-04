@@ -3,6 +3,7 @@ import type { DrinkId } from '../drinks';
 import { blenderGlass } from './models/blenderGlass';
 import { teacup } from './models/teacup';
 import { cappuccino } from './models/cappuccino';
+import { carton } from './models/carton';
 import type { Surface } from './physics';
 
 // The glasses, built in code by spinning an outline around the middle (like a potter's wheel),
@@ -27,6 +28,7 @@ export type LiquidShape = {
   floor: number; // where the drink sits
   full: number; // the highest it goes
   inner: (y: number) => number; // inside radius at a height
+  squareness?: number; // 2 = round (default); 4 = a rounded square (the carton)
 };
 
 const straight = (top: number, span: number, base: number, flare: number) => (y: number) =>
@@ -277,6 +279,21 @@ export function liquidGeometry(shape: LiquidShape, surface: Surface, into?: THRE
   }
   nor.needsUpdate = true;
 
+  // A square-ish container: stretch the round drink out into a rounded square.
+  if (shape.squareness && shape.squareness > 2) {
+    const n = shape.squareness;
+    for (let v = 0; v < pos.count; v++) {
+      const x = pos.getX(v);
+      const z = pos.getZ(v);
+      const r = Math.hypot(x, z);
+      if (r < 1e-6) continue;
+      const f = 1 / Math.pow(Math.pow(Math.abs(x / r), n) + Math.pow(Math.abs(z / r), n), 1 / n);
+      pos.setX(v, x * f);
+      pos.setZ(v, z * f);
+    }
+    pos.needsUpdate = true;
+  }
+
   // Mark which vertices are the top (the shader makes the surface brighter and glossier).
   if (!geometry.getAttribute('aTop')) {
     const top = new Float32Array(pos.count);
@@ -327,6 +344,7 @@ export const WATER_GLASS: ModelGlass = {
   })(),
 };
 
+let cartonCache: THREE.BufferGeometry | null = null;
 let cappuccinoCache: THREE.BufferGeometry | null = null;
 let teacupCache: THREE.BufferGeometry | null = null;
 
@@ -387,14 +405,32 @@ export const COFFEE_CUP: ModelGlass = {
   })(),
 };
 
+/** The clear milk carton bottle: a rounded-square body with a gable top and a cap. */
+export const MILK_CARTON: ModelGlass = {
+  cameraY: 1.2,
+  lift: 0.14,
+  edge: 1,
+  frost: 0.7,
+  height: 372,
+  radius: 85,
+  geometry: () => (cartonCache ??= decodeModel(carton, 172)),
+  liquid: {
+    floor: 8,
+    full: 270, // just under the shoulders of the roof (the box part ends at 286)
+    inner: () => 80,
+    squareness: 8,
+  },
+};
+
 export function modelFor(drink: DrinkId): ModelGlass | null {
   if (drink === 'water' || drink === 'sparkling') return WATER_GLASS;
   if (drink === 'tea') return TEACUP;
   if (drink === 'coffee') return COFFEE_CUP;
+  if (drink === 'milk') return MILK_CARTON;
   return null;
 }
 
-function decodeModel(m: typeof blenderGlass | typeof teacup | typeof cappuccino, scale: number) {
+function decodeModel(m: typeof blenderGlass | typeof teacup | typeof cappuccino | typeof carton, scale: number) {
   const q = new Uint16Array(base64ToBytes(m.positions).buffer);
   const nq = new Int8Array(base64ToBytes(m.normals).buffer);
   const idxBytes = base64ToBytes(m.indices).buffer;
