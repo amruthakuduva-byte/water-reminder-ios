@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { DrinkId } from '../drinks';
 import { blenderGlass } from './models/blenderGlass';
-import { teacup } from './models/teacup';
 import { cappuccino } from './models/cappuccino';
 import { carton } from './models/carton';
 import { cartonCap } from './models/cartonCap';
@@ -357,37 +356,6 @@ export const WATER_GLASS: ModelGlass = {
 let cartonCapCache: THREE.BufferGeometry | null = null;
 let cartonCache: THREE.BufferGeometry | null = null;
 let cappuccinoCache: THREE.BufferGeometry | null = null;
-let teacupCache: THREE.BufferGeometry | null = null;
-
-/** A clear glass teacup on a saucer (Amrutha's Cup.blend). About 224 tall at this scale. */
-export const TEACUP: ModelGlass = {
-  cameraY: 1.8,
-  edge: 1,
-  frost: 1,
-  lift: 0.1,
-  height: 195,
-  radius: 235, // the saucer (a bit less, so the cup fills the card)
-  geometry: () => (teacupCache ??= decodeModel(teacup, 157.5)),
-  liquid: (() => {
-    // Inside radius up the bowl (height, radius), a little inside the glass wall.
-    const table = [
-      [49, 50], [53, 80], [88, 133], [155, 161], [195, 168],
-    ];
-    return {
-      floor: 49,
-      full: 180, // just under the rim (the rim is at 195)
-      inner: (y: number) => {
-        const i = table.findIndex(([ty]) => ty >= y);
-        if (i === -1) return table[table.length - 1][1];
-        if (i === 0) return table[0][1];
-        const [ay, ar] = table[i - 1];
-        const [by, br] = table[i];
-        return ar + ((br - ar) * (y - ay)) / (by - ay);
-      },
-    };
-  })(),
-};
-
 /** The glass cappuccino cup (cup shape from the downloaded "Cup of coffee", glass saucer): space inside measured from the model. */
 export const COFFEE_CUP: ModelGlass = {
   cameraY: 1.5,
@@ -438,7 +406,6 @@ export const MILK_CARTON: ModelGlass = {
 
 export function modelFor(drink: DrinkId): ModelGlass | null {
   if (drink === 'water' || drink === 'sparkling') return WATER_GLASS;
-  if (drink === 'tea') return TEACUP;
   if (drink === 'coffee') return COFFEE_CUP;
   if (drink === 'milk') return MILK_CARTON;
   return null;

@@ -1,10 +1,7 @@
 import * as THREE from 'three';
-import { decodeModel } from './glassShapes';
-import { teaBagSack, teaBagSeeds, teaBagString, teaBagTag } from './models/teabag';
 
 // Little extras that sit on a glass, built from code (no model files):
 // - an orange slice on the rim of the juice glass
-// - a tea bag hanging in the cup with its string and tag over the rim
 // Each returns a group in the glass's own units (y up from the bottom of the glass).
 
 const phong = (extra: THREE.MeshPhongMaterialParameters = {}) =>
@@ -98,34 +95,12 @@ export function makeOrangeSlice(rimRadius: number, rimY: number, size = 31): THR
   return group;
 }
 
-/**
- * The tea bag from the user's Blender "Cup of tea": the bag with a sprinkle of tea leaves showing
- * through it, the string over the rim and the paper tag. The parts are already in the cup's units.
- */
-export function makeTeaBag(): { inside: THREE.Group; outside: THREE.Group } {
-  const mesh = (geometry: THREE.BufferGeometry, material: THREE.Material) => new THREE.Mesh(geometry, material);
-
-  // Inside the cup, drawn over the drink without depth testing so it shows through the tea.
-  const inside = new THREE.Group();
-  const leaves = mesh(decodeModel(teaBagSeeds, 1), phong({ color: '#E2A23A', emissive: '#4A2E08', shininess: 25, depthTest: false }));
-  leaves.renderOrder = 5;
-  const sack = mesh(decodeModel(teaBagSack, 1), phong({ color: '#FFFDF8', emissive: '#3A3834', shininess: 20, specular: '#555555', depthTest: false, opacity: 0.62 }));
-  sack.renderOrder = 6;
-  inside.add(leaves, sack);
-
-  // The string and the tag.
-  const outside = new THREE.Group();
-  outside.add(mesh(decodeModel(teaBagString, 1), phong({ color: '#EADFCB', emissive: '#2A2620', shininess: 20 })));
-  outside.add(mesh(decodeModel(teaBagTag, 1), phong({ color: '#FBF9F4', emissive: '#2E2C28', shininess: 25, specular: '#666666' })));
-  return { inside, outside };
-}
-
-export function disposeGroup(group: THREE.Object3D) {
+/** Frees what a group used (but not the materials the stage shares, listed in `keep`). */
+export function disposeGroup(group: THREE.Object3D, keep: THREE.Material[] = []) {
   group.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (mesh.geometry) mesh.geometry.dispose();
     const m = mesh.material as THREE.Material | THREE.Material[] | undefined;
-    if (Array.isArray(m)) m.forEach((x) => x.dispose());
-    else m?.dispose();
+    for (const x of Array.isArray(m) ? m : m ? [m] : []) if (!keep.includes(x)) x.dispose();
   });
 }
