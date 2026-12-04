@@ -129,17 +129,13 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
         </Section>
 
         <Text style={[styles.small, { textAlign: 'center', marginTop: 4 }]}>Everything stays on this iPhone.</Text>
-        {/* Credits: the water glass is CC BY 4.0, so it must be credited. */}
+        {/* Credits: the water glass is from BlenderKit (royalty free), credited as a courtesy. */}
         <Text style={[styles.small, { textAlign: 'center' }]}>
           Water glass:{' '}
-          <Text style={styles.link} onPress={() => Linking.openURL('https://sketchfab.com/3d-models/french-water-glass-10fe3d13e1d24c358ee0a88fb29f8840')}>
-            French Water Glass
+          <Text style={styles.link} onPress={() => Linking.openURL('https://www.blenderkit.com/asset-gallery-detail/26e71b05-af35-405f-87b4-6597c5ae5274/')}>
+            Glass of water
           </Text>{' '}
-          by deadlygeek,{' '}
-          <Text style={styles.link} onPress={() => Linking.openURL('https://creativecommons.org/licenses/by/4.0/')}>
-            CC BY 4.0
-          </Text>
-          . 3D with three.js.
+          by Nico on BlenderKit. 3D with three.js.
         </Text>
       </ScrollView>
     </Sheet>
