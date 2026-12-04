@@ -23,7 +23,7 @@ export type LiquidLook = {
 
 export const DRINKS: Record<DrinkId, Drink> = {
   milk: { id: 'milk', name: 'Milk', defaultMl: 200, color: '#E6DED1', soft: '#F5F0E6', liquid: { deep: '#E4DED3', shallow: '#F6F2EA', surface: '#FFFFFF', clarity: 0.03 } },
-  coffee: { id: 'coffee', name: 'Coffee', defaultMl: 250, color: '#A87040', soft: '#DBB596', liquid: { deep: '#F6EEE2', shallow: '#A25A22', surface: '#C89A6B', clarity: 0.3, art: true } },
+  coffee: { id: 'coffee', name: 'Coffee', defaultMl: 250, color: '#A87040', soft: '#DBB596', liquid: { deep: '#FFF7EA', shallow: '#D98234', surface: '#E3A25C', clarity: 0.12, art: true } },
   tea: { id: 'tea', name: 'Tea', defaultMl: 300, color: '#D9994F', soft: '#F0CC94', liquid: { deep: '#9A4600', shallow: '#D27A0C', surface: '#E8981A', clarity: 0.1 } },
   water: { id: 'water', name: 'Water', defaultMl: 250, color: '#4A8FF5', soft: '#8CBDF7', liquid: { deep: '#7BABD8', shallow: '#B3D2EA', surface: '#E3F0FA', clarity: 0.9 } },
   juice: { id: 'juice', name: 'Juice', defaultMl: 250, color: '#F5992E', soft: '#FFC98C', liquid: { deep: '#E06A0E', shallow: '#FFA030', surface: '#FFC56A', clarity: 0.12 } },
