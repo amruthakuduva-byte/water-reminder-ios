@@ -121,6 +121,7 @@ export class GlassStage {
     const { topY, floorY } = liquidGeometry(this.shape, surface, this.liquid.geometry);
     this.drinkMaterial.uniforms.uFloor.value = floorY;
     this.drinkMaterial.uniforms.uTop.value = topY;
+    this.drinkMaterial.uniforms.uArtR.value = this.shape.inner(topY);
   }
 
   dispose() {

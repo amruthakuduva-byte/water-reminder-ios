@@ -18,11 +18,12 @@ export type LiquidLook = {
   shallow: string; // colour near the top
   surface: string; // colour of the top surface
   clarity: number; // 0 = you can't see through it (milk), 1 = clear as water
+  art?: boolean; // show the latte art picture on the top (coffee)
 };
 
 export const DRINKS: Record<DrinkId, Drink> = {
   milk: { id: 'milk', name: 'Milk', defaultMl: 200, color: '#E6DED1', soft: '#F5F0E6', liquid: { deep: '#E4DED3', shallow: '#F6F2EA', surface: '#FFFFFF', clarity: 0.03 } },
-  coffee: { id: 'coffee', name: 'Coffee', defaultMl: 250, color: '#A87040', soft: '#DBB596', liquid: { deep: '#2B160A', shallow: '#4E2B16', surface: '#9A6A45', clarity: 0.06 } },
+  coffee: { id: 'coffee', name: 'Coffee', defaultMl: 250, color: '#A87040', soft: '#DBB596', liquid: { deep: '#7A4A2A', shallow: '#B07C54', surface: '#C89A6B', clarity: 0.06, art: true } },
   tea: { id: 'tea', name: 'Tea', defaultMl: 300, color: '#D9994F', soft: '#F0CC94', liquid: { deep: '#9A4600', shallow: '#D27A0C', surface: '#E8981A', clarity: 0.1 } },
   water: { id: 'water', name: 'Water', defaultMl: 250, color: '#4A8FF5', soft: '#8CBDF7', liquid: { deep: '#7BABD8', shallow: '#B3D2EA', surface: '#E3F0FA', clarity: 0.9 } },
   juice: { id: 'juice', name: 'Juice', defaultMl: 250, color: '#F5992E', soft: '#FFC98C', liquid: { deep: '#E06A0E', shallow: '#FFA030', surface: '#FFC56A', clarity: 0.12 } },
