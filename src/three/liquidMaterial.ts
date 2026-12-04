@@ -65,6 +65,10 @@ const fragmentShader = /* glsl */ `
       color = art * 0.92;
     }
 
+    // Richer colour for drinks you can't see through (juice, coffee, milk), so they don't look grey.
+    float luma = dot(color, vec3(0.3, 0.59, 0.11));
+    color = max(mix(vec3(luma), color, 1.0 + 0.4 * (1.0 - uClarity)), 0.0);
+
     // Clear drinks bend the room behind them (refraction), tinted by the drink.
     vec3 bent = textureCube(uEnv, refract(-v, n, 0.75)).rgb;
     color = mix(color, color * (0.55 + 0.7 * bent), uClarity * 0.8);

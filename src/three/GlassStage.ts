@@ -31,6 +31,8 @@ export class GlassStage {
   private glassMaterial = makeGlassMaterial(this.env);
   // The drink: see-through, glossy on top, deeper colour lower down (see liquidMaterial.ts).
   private drinkMaterial = makeLiquidMaterial(this.env);
+  // Solid glossy plastic for coloured parts such as a bottle cap.
+  private solidMaterial = new THREE.MeshPhongMaterial({ color: '#2F6FE0', shininess: 90, specular: '#ffffff' });
 
   constructor() {
     this.camera.position.set(0, 0.78, 3.9);
@@ -85,6 +87,15 @@ export class GlassStage {
     if (model) {
       // The downloaded glass (kept in memory for next time).
       this.addPart(model.geometry(), 0, 0, false);
+      if (model.solid) {
+        // A solid coloured part (the carton's cap), glossy plastic.
+        const solid = new THREE.Mesh(model.solid.geometry(), this.solidMaterial);
+        this.solidMaterial.color.set(model.solid.color);
+        solid.renderOrder = 5;
+        solid.userData.own = false;
+        this.parts.push(solid);
+        this.turntable.add(solid);
+      }
       this.fit(0.86 / Math.max(model.height, 2 * model.radius * 0.78), model.height, 0);
       this.holder.position.y += model.lift ?? 0;
       this.shape = model.liquid;
@@ -131,6 +142,7 @@ export class GlassStage {
     this.liquid.geometry.dispose();
     this.glassMaterial.dispose();
     this.drinkMaterial.dispose();
+    this.solidMaterial.dispose();
     this.env.dispose();
   }
 
