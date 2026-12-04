@@ -5,8 +5,7 @@ import { makeGlassMaterial } from './glassMaterial';
 import { makeLiquidMaterial, setLiquidLook } from './liquidMaterial';
 import { Slosh, Spin } from './physics';
 import { makeStudioEnv } from './studioEnv';
-import { disposeGroup, makeOrangeSlice } from './garnish';
-import { CUP_OF_TEA, makeCupOfTea } from './cupOfTea';
+import { disposeGroup, makeOrangeSlice, makeTeaBag } from './garnish';
 
 /**
  * The 3D scene for one glass: lights, the glass, and the drink inside.
@@ -81,34 +80,11 @@ export class GlassStage {
     this.parts = [];
     for (const extra of this.extras) {
       this.turntable.remove(extra);
-      disposeGroup(extra, [this.glassMaterial, this.drinkMaterial]);
+      disposeGroup(extra);
     }
     this.extras = [];
     this.slosh = new Slosh();
 
-    this.liquid.visible = true;
-    if (drink === 'tea') {
-      // The tea scene from Blender, as it is there (see cupOfTea.ts). The tea stays at its level in Blender.
-      const cup = makeCupOfTea(this.glassMaterial, this.drinkMaterial);
-      this.camera.position.y = 1.8;
-      this.camera.lookAt(0, 0.05, 0);
-      this.glassMaterial.uniforms.uEdge.value = 1;
-      this.glassMaterial.uniforms.uFrost.value = 0;
-      this.drinkMaterial.uniforms.uFloor.value = cup.floorY;
-      this.drinkMaterial.uniforms.uTop.value = cup.topY;
-      // Orange like the tea in Blender, and see-through enough to see the bag in it.
-      (this.drinkMaterial.uniforms.uDeep.value as THREE.Color).set('#E06208');
-      (this.drinkMaterial.uniforms.uShallow.value as THREE.Color).set('#F58A1C');
-      (this.drinkMaterial.uniforms.uSurface.value as THREE.Color).set('#FBA83C');
-      this.drinkMaterial.uniforms.uClarity.value = 0.65;
-      this.liquid.visible = false;
-      this.addExtra(cup.group, null); // each part keeps its own draw order
-      this.fit(0.86 / Math.max(CUP_OF_TEA.height, 2 * CUP_OF_TEA.radius * 0.78), CUP_OF_TEA.height, 0);
-      this.holder.position.y += 0.1;
-      this.shape = null;
-      this.rimY = CUP_OF_TEA.height;
-      return;
-    }
     const model = modelFor(drink);
     // Models can ask to be seen from a bit higher up (the tea cup, so you look into it).
     this.camera.position.y = model?.cameraY ?? 0.78;
@@ -131,6 +107,12 @@ export class GlassStage {
       this.holder.position.y += model.lift ?? 0;
       this.shape = model.liquid;
       this.rimY = model.height;
+      if (drink === 'tea') {
+        // A tea bag in the cup: the bag shows through the glass, the string and tag sit outside.
+        const bag = makeTeaBag();
+        this.addExtra(bag.inside, 5);
+        this.addExtra(bag.outside, 20);
+      }
       return;
     }
 
@@ -170,7 +152,7 @@ export class GlassStage {
   }
 
   dispose() {
-    for (const extra of this.extras) disposeGroup(extra, [this.glassMaterial, this.drinkMaterial]);
+    for (const extra of this.extras) disposeGroup(extra);
     for (const part of this.parts) if (part.userData.own) part.geometry.dispose();
     this.liquid.geometry.dispose();
     this.glassMaterial.dispose();
@@ -179,8 +161,8 @@ export class GlassStage {
     this.env.dispose();
   }
 
-  private addExtra(group: THREE.Object3D, order: number | null) {
-    if (order !== null) group.traverse((o) => (o.renderOrder = order));
+  private addExtra(group: THREE.Object3D, order: number) {
+    group.traverse((o) => (o.renderOrder = order));
     this.extras.push(group);
     this.turntable.add(group);
   }
