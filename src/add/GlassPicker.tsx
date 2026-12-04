@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { PanResponder, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { buzz } from '../components/ui';
 import { demo } from '../demo';
@@ -113,23 +113,90 @@ export function GlassPicker({
       )}
 
       {/* The amount and a hint, tucked into the bottom of the card. */}
-      <View style={styles.bottom} pointerEvents="none">
-        <View style={styles.pill}>
+      <View style={styles.bottom} pointerEvents="box-none">
+        <View style={styles.pill} pointerEvents="none">
           <Text style={styles.pillText}>{formatAmount(units, amount)}</Text>
         </View>
-        <Text style={styles.hint}>Drag up to pour, sideways to spin</Text>
+        <AmountRuler amount={amount} onChange={onChange} units={units} />
       </View>
     </View>
   );
 }
 
+const PPM = 1.4; // points per ml on the ruler
+const RULER_H = 52;
+
+/** A ruler you slide under a centre marker: a tick every 25 ml, a label every 100. */
+function AmountRuler({ amount, onChange, units }: { amount: number; onChange: (ml: number) => void; units: Units }) {
+  const [w, setW] = useState(0);
+  const x = useRef(new Animated.Value(-amount * PPM)).current;
+  const latest = useRef({ amount, onChange });
+  latest.current = { amount, onChange };
+  const start = useRef(amount);
+
+  useEffect(() => {
+    Animated.spring(x, { toValue: -amount * PPM, useNativeDriver: true, damping: 22, stiffness: 260, mass: 0.6 }).start();
+  }, [amount, x]);
+
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          start.current = latest.current.amount;
+        },
+        onPanResponderMove: (_, g) => {
+          // Slide the ruler: dragging left reads a bigger amount.
+          const raw = start.current - g.dx / PPM;
+          const snapped = Math.min(Math.max(Math.round(raw / STEP) * STEP, STEP), CAPACITY);
+          if (snapped !== latest.current.amount) {
+            buzz('select');
+            latest.current.onChange(snapped);
+          }
+        },
+      }),
+    [],
+  );
+
+  const ticks: number[] = [];
+  for (let ml = 0; ml <= CAPACITY; ml += STEP) ticks.push(ml);
+  const label = (ml: number) => (units !== 'metric' ? String(Math.round(ml / 29.5735)) : String(ml));
+
+  return (
+    <View style={styles.ruler} onLayout={(e) => setW(e.nativeEvent.layout.width)} {...responder.panHandlers}>
+      {w > 0 && (
+        <Animated.View style={[styles.track, { left: w / 2, transform: [{ translateX: x }] }]}>
+          {ticks.map((ml) => {
+            const major = ml % 100 === 0;
+            return (
+              <View key={ml} style={[styles.tickBox, { left: ml * PPM - 12 }]}>
+                <View style={[styles.tick, major ? styles.tickMajor : null]} />
+                {major && <Text style={styles.tickLabel}>{label(ml)}</Text>}
+              </View>
+            );
+          })}
+        </Animated.View>
+      )}
+      <View style={styles.marker} pointerEvents="none" />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  ruler: { alignSelf: 'stretch', height: RULER_H, marginHorizontal: 16, borderRadius: 16, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.45)' },
+  track: { position: 'absolute', top: 0, bottom: 0, width: 0 },
+  tickBox: { position: 'absolute', top: 8, width: 24, alignItems: 'center' },
+  tick: { width: 2, height: 10, borderRadius: 1, backgroundColor: 'rgba(20,20,25,0.28)' },
+  tickMajor: { height: 18, backgroundColor: 'rgba(20,20,25,0.6)' },
+  tickLabel: { marginTop: 2, fontSize: 11, fontWeight: weight.medium, color: theme.grey },
+  marker: { position: 'absolute', left: '50%', marginLeft: -1.5, top: 4, width: 3, height: 26, borderRadius: 2, backgroundColor: theme.accent },
   card: { flex: 1, minHeight: 320, borderRadius: 28, overflow: 'hidden' },
-  bottom: { position: 'absolute', left: 0, right: 0, bottom: 14, alignItems: 'center', gap: 6 },
+  bottom: { position: 'absolute', left: 0, right: 0, bottom: 12, alignItems: 'center', gap: 8 },
   pill: { backgroundColor: theme.ink, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   pillText: { color: '#fff', fontSize: 17, fontWeight: weight.bold, fontVariant: ['tabular-nums'] },
   problem: { position: 'absolute', left: 20, right: 20, top: 24, padding: 12, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.85)' },
   problemTitle: { fontSize: 15, fontWeight: weight.semibold, color: theme.ink },
   problemText: { fontSize: 12, color: theme.grey, marginTop: 4 },
-  hint: { fontSize: 12, fontWeight: weight.medium, color: theme.grey },
 });
