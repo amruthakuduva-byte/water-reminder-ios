@@ -444,7 +444,7 @@ export function modelFor(drink: DrinkId): ModelGlass | null {
   return null;
 }
 
-function decodeModel(m: typeof blenderGlass | typeof teacup | typeof cappuccino | typeof carton | typeof cartonCap, scale: number) {
+export function decodeModel(m: { min: number[]; max: number[]; index32: boolean; positions: string; normals: string; indices: string }, scale: number) {
   const q = new Uint16Array(base64ToBytes(m.positions).buffer);
   const nq = new Int8Array(base64ToBytes(m.normals).buffer);
   const idxBytes = base64ToBytes(m.indices).buffer;
