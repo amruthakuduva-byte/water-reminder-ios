@@ -98,57 +98,40 @@ export function makeOrangeSlice(rimRadius: number, rimY: number, size = 31): THR
   return group;
 }
 
-/** The tea bag, with a way to sink it into the tea as the cup fills. */
-export type TeaBag = { inside: THREE.Group; outside: THREE.Group; setLevel: (topY: number) => void };
-
 /**
  * The tea bag from the user's Blender "Cup of tea", exactly as it is there: the bag with its tea leaves,
- * the string over the rim and the paper tag. The bag hangs in the tea, just under the surface, wherever the
- * tea comes up to (see setLevel), and is tinted golden like it is when you look at it through the tea.
+ * the string over the rim and the paper tag. The bag hangs at a fixed height, just under the full line of the cup.
+ * It is drawn after the tea but hidden wherever the tea is in front of it: the tea covers it while the cup is full, and it shows above the tea when there is less.
  */
-export function makeTeaBag(): TeaBag {
-  const BAG_TOP = 188; // where the bag's top sits in the model (the tea surface was at 190)
-  const FLOOR = 52; // the bag never goes lower than this (the cup's floor is at 49)
-  const BAG_BOTTOM = 57; // the lowest point of the bag in the model
+export function makeTeaBag(): { inside: THREE.Group; outside: THREE.Group } {
+  const DROP = 8; // so the top of the bag is just under the surface when the cup is full
 
   const inside = new THREE.Group();
-  const leaves = new THREE.Mesh(decodeModel(teaBagSeeds, 1), phong({ color: '#D9992E', emissive: '#6A4210', shininess: 25, depthTest: false, depthWrite: false }));
+  const leaves = new THREE.Mesh(decodeModel(teaBagSeeds, 1), phong({ color: '#E2A23A', emissive: '#4A2E08', shininess: 25, depthWrite: false }));
   leaves.renderOrder = 5;
   leaves.frustumCulled = false;
-  const sack = new THREE.Mesh(decodeModel(teaBagSack, 1), phong({ color: '#F6D79A', emissive: '#6E5530', shininess: 20, specular: '#555555', opacity: 0.82, depthTest: false, depthWrite: false }));
+  const sack = new THREE.Mesh(decodeModel(teaBagSack, 1), phong({ color: '#FFFDF8', emissive: '#3A3834', shininess: 20, specular: '#555555', opacity: 0.8, depthWrite: false }));
   sack.renderOrder = 6;
   sack.frustumCulled = false;
   inside.add(leaves, sack);
+  inside.position.y = -DROP;
 
   // The string and the tag.
   const outside = new THREE.Group();
   const stringGeometry = decodeModel(teaBagString, 1);
-  const stringPos = stringGeometry.getAttribute('position') as THREE.BufferAttribute;
-  const stringStart = Float32Array.from(stringPos.array as Float32Array);
+  const pos = stringGeometry.getAttribute('position') as THREE.BufferAttribute;
+  for (let k = 0; k < pos.count; k++) {
+    // The string stays hooked to the bag: the part near the bag drops with it, the part over the rim stays.
+    const y = pos.getY(k);
+    pos.setY(k, y - DROP * THREE.MathUtils.clamp((232 - y) / 46, 0, 1));
+  }
   const string = new THREE.Mesh(stringGeometry, phong({ color: '#EADFCB', emissive: '#2A2620', shininess: 20 }));
   const tag = new THREE.Mesh(decodeModel(teaBagTag, 1), phong({ color: '#FBF9F4', emissive: '#2E2C28', shininess: 25, specular: '#666666' }));
   string.renderOrder = 20;
   tag.renderOrder = 20;
   string.frustumCulled = false;
   outside.add(string, tag);
-
-  let lastTop = NaN;
-  const setLevel = (topY: number) => {
-    if (Math.abs(topY - lastTop) < 1) return;
-    lastTop = topY;
-    // Sink the bag with the tea, but not through the floor of the cup.
-    const offset = Math.max(topY - BAG_TOP, FLOOR - BAG_BOTTOM);
-    inside.position.y = offset;
-    // The string stays hooked to the bag: the part near the bag moves with it, the part over the rim stays.
-    for (let k = 0; k < stringPos.count; k++) {
-      const y = stringStart[k * 3 + 1];
-      const w = THREE.MathUtils.clamp((232 - y) / 46, 0, 1);
-      stringPos.setY(k, y + offset * w);
-    }
-    stringPos.needsUpdate = true;
-  };
-  setLevel(BAG_TOP + 2);
-  return { inside, outside, setLevel };
+  return { inside, outside };
 }
 
 export function disposeGroup(group: THREE.Object3D) {

@@ -5,7 +5,7 @@ import { makeGlassMaterial } from './glassMaterial';
 import { makeLiquidMaterial, setLiquidLook } from './liquidMaterial';
 import { Slosh, Spin } from './physics';
 import { makeStudioEnv } from './studioEnv';
-import { disposeGroup, makeOrangeSlice, makeTeaBag, TeaBag } from './garnish';
+import { disposeGroup, makeOrangeSlice, makeTeaBag } from './garnish';
 
 /**
  * The 3D scene for one glass: lights, the glass, and the drink inside.
@@ -20,7 +20,6 @@ export class GlassStage {
   private turntable = new THREE.Group(); // holds the glass and the drink together
   private liquid = new THREE.Mesh(new THREE.BufferGeometry());
   private parts: THREE.Mesh[] = [];
-  private teaBag: TeaBag | null = null; // sinks into the tea as the cup fills
   private extras: THREE.Object3D[] = []; // things on the glass: the tea bag, the orange slice
   private shape: LiquidShape | null = null;
   private slosh = new Slosh();
@@ -84,7 +83,6 @@ export class GlassStage {
       disposeGroup(extra);
     }
     this.extras = [];
-    this.teaBag = null;
     this.slosh = new Slosh();
 
     const model = modelFor(drink);
@@ -110,10 +108,9 @@ export class GlassStage {
       this.shape = model.liquid;
       this.rimY = model.height;
       if (drink === 'tea') {
-        // Her tea bag in the tea: the bag hangs under the surface, the string and tag go over the rim.
+        // Her tea bag: the bag hangs in the tea (hidden when the cup is full), the string and tag go over the rim.
         const bag = makeTeaBag();
-        this.teaBag = bag;
-        this.addExtra(bag.inside, null); // keeps its own draw order (over the tea, under the glass)
+        this.addExtra(bag.inside, null); // keeps its own draw order; the tea hides the part of the bag that is under it
         this.addExtra(bag.outside, null);
       }
       return;
@@ -151,7 +148,6 @@ export class GlassStage {
     const { topY, floorY } = liquidGeometry(this.shape, surface, this.liquid.geometry);
     this.drinkMaterial.uniforms.uFloor.value = floorY;
     this.drinkMaterial.uniforms.uTop.value = topY;
-    this.teaBag?.setLevel(topY);
     this.drinkMaterial.uniforms.uArtR.value = this.shape.inner(topY);
   }
 
