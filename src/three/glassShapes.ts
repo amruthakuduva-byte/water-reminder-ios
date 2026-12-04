@@ -305,7 +305,7 @@ export const WATER_GLASS: ModelGlass = {
   liquid: (() => {
     // Inside radius up the glass (height, radius), measured from the model's water, kept just inside the wall.
     const table = [
-      [32, 88], [41, 104], [55, 109], [69, 114], [96, 118], [110, 122], [138, 125], [151, 126], [179, 127], [207, 128], [275, 128], [300, 128],
+      [32, 84], [41, 100], [55, 105], [69, 110], [96, 114], [110, 118], [138, 121], [151, 122], [179, 123], [207, 124], [275, 124], [300, 124],
     ];
     return {
       floor: 32,
