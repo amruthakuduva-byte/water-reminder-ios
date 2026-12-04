@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DRINKS, DrinkId } from '../drinks';
 import { glassGeometry, liquidGeometry, LiquidShape, liquidShapeFor, modelFor, PROFILES } from './glassShapes';
+import { makeGlassMaterial } from './glassMaterial';
 import { makeLiquidMaterial, setLiquidLook } from './liquidMaterial';
 import { Slosh, Spin, Surface } from './physics';
 import { Droplets, Spill } from './spill';
@@ -29,20 +30,8 @@ export class GlassStage {
 
   // The little studio the glass and the drink reflect (see studioEnv.ts).
   private env = makeStudioEnv();
-  // Clear glass: a light blue-grey tint so it reads on white, see-through, with crisp highlights
-  // and the studio mirrored in it. (A "Phong" material with a plain cube map: works on every phone.)
-  private glassMaterial = new THREE.MeshPhongMaterial({
-    envMap: this.env,
-    combine: THREE.MixOperation,
-    reflectivity: 0.16,
-    color: new THREE.Color('#e4ecf6'),
-    specular: new THREE.Color('#ffffff'),
-    shininess: 220,
-    transparent: true,
-    opacity: 0.28,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
+  // Clear glass with bright edges and the studio mirrored in it (see glassMaterial.ts).
+  private glassMaterial = makeGlassMaterial(this.env);
   // The drink: see-through, glossy on top, deeper colour lower down (see liquidMaterial.ts).
   private drinkMaterial = makeLiquidMaterial(this.env);
 

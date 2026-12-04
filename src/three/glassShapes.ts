@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { DrinkId } from '../drinks';
-import { frenchGlass } from './models/frenchGlass';
+import { blenderGlass } from './models/blenderGlass';
 import { teacup } from './models/teacup';
 import type { Surface } from './physics';
 
 // The glasses, built in code by spinning an outline around the middle (like a potter's wheel),
-// plus the downloaded French Water Glass for water. The drink inside is its own mesh that
+// plus the downloaded water glass for water. The drink inside is its own mesh that
 // is updated every frame, so it can ripple, tilt and slosh.
 
 /**
@@ -295,20 +295,20 @@ export type ModelGlass = {
   liquid: LiquidShape;
 };
 
-let frenchCache: THREE.BufferGeometry | null = null;
+let glassCache: THREE.BufferGeometry | null = null;
 
-/** "French Water Glass" by deadlygeek, CC BY 4.0 (credited in Settings). 300 tall. */
-export const FRENCH_GLASS: ModelGlass = {
+/** The water glass Amrutha picked in Blender: "Glass of water" by Nico (BlenderKit, royalty free; credited in Settings). 300 tall. */
+export const WATER_GLASS: ModelGlass = {
   height: 300,
-  radius: 130,
-  geometry: () => (frenchCache ??= decodeModel(frenchGlass, 100)),
+  radius: 137,
+  geometry: () => (glassCache ??= decodeModel(blenderGlass, 300 / 1.0894)),
   liquid: (() => {
-    // Inside radius measured from the model's faceted wall, kept just inside the flats.
+    // Inside radius up the glass (height, radius), measured from the model's water, kept just inside the wall.
     const table = [
-      [20, 68], [28, 78], [40, 88], [100, 90], [140, 94], [170, 99], [200, 107], [226, 116], [240, 120], [290, 123],
+      [32, 84], [41, 100], [55, 105], [69, 110], [96, 114], [110, 118], [138, 121], [151, 122], [179, 123], [207, 124], [275, 124], [300, 124],
     ];
     return {
-      floor: 20,
+      floor: 32,
       full: 284, // just under the lip (the rim is at 300)
       inner: (y: number) => {
         const i = table.findIndex(([ty]) => ty >= y);
@@ -351,12 +351,12 @@ export const TEACUP: ModelGlass = {
 };
 
 export function modelFor(drink: DrinkId): ModelGlass | null {
-  if (drink === 'water' || drink === 'sparkling') return FRENCH_GLASS;
+  if (drink === 'water' || drink === 'sparkling') return WATER_GLASS;
   if (drink === 'tea') return TEACUP;
   return null;
 }
 
-function decodeModel(m: typeof frenchGlass | typeof teacup, scale: number) {
+function decodeModel(m: typeof blenderGlass | typeof teacup, scale: number) {
   const q = new Uint16Array(base64ToBytes(m.positions).buffer);
   const nq = new Int8Array(base64ToBytes(m.normals).buffer);
   const idxBytes = base64ToBytes(m.indices).buffer;
