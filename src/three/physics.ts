@@ -115,7 +115,7 @@ export class Slosh {
     const clamp = (v: number) => Math.min(Math.max(v, -Slosh.maxSlope), Slosh.maxSlope);
 
     return {
-      level: Math.min(Math.max(this.level, 0), 1.01),
+      level: Math.min(Math.max(this.level, 0), 1.08),
       slopeX: clamp(levelX + offX),
       slopeZ: clamp(levelZ + offZ),
       ring: this.ring,

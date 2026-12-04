@@ -5,6 +5,7 @@ import { makeGlassMaterial } from './glassMaterial';
 import { makeLiquidMaterial, setLiquidLook } from './liquidMaterial';
 import { Slosh, Spin, Surface } from './physics';
 import { Droplets, Spill } from './spill';
+import { Stream } from './stream';
 import { makeStudioEnv } from './studioEnv';
 
 /**
@@ -24,6 +25,8 @@ export class GlassStage {
   private slosh = new Slosh();
   private spill = new Spill();
   private droplets = new Droplets(this.scene);
+  private stream = new Stream();
+  private streamAngle = 0.95; // pours over the right-hand side of the glass (a bit towards you), so you see it arc over the lip
   private rimY = 1; // height of the rim, in the glass's own units
   private drink: DrinkId | null = null;
   private time = 0;
@@ -55,6 +58,7 @@ export class GlassStage {
     this.liquid.renderOrder = 0;
     this.liquid.frustumCulled = false;
     this.turntable.add(this.liquid);
+    this.turntable.add(this.stream.mesh);
     this.holder.add(this.turntable);
     this.spinner.add(this.holder);
     this.scene.add(this.spinner);
@@ -72,6 +76,7 @@ export class GlassStage {
     const d = DRINKS[drink];
     setLiquidLook(this.drinkMaterial, d.liquid);
     this.droplets.setColor(d.liquid.shallow);
+    this.stream.setColor(d.liquid.deep);
 
     for (const part of this.parts) {
       this.turntable.remove(part);
@@ -88,6 +93,7 @@ export class GlassStage {
       this.fit(1 / Math.max(model.height, 2 * model.radius * 0.95), model.height, 0);
       this.shape = model.liquid;
       this.rimY = model.height;
+      this.buildStream();
       return;
     }
 
@@ -107,10 +113,11 @@ export class GlassStage {
     this.fit(1 / Math.max(height, (maxR + handleReach) * 0.95), height, (maxR - handleReach) / 2);
     this.shape = liquidShapeFor(p);
     this.rimY = height;
+    this.buildStream();
   }
 
   /** Moves everything on by `dt` seconds. */
-  update(dt: number, fill: number, spin: Spin) {
+  update(dt: number, fill: number, spin: Spin, over = 0) {
     dt = Math.min(Math.max(dt, 0), 1 / 30);
     this.time += dt;
     const turned = spin.step(dt);
@@ -119,39 +126,55 @@ export class GlassStage {
     if (!this.shape) return;
     // The water keeps level with the ground and sloshes as you tip and turn the glass.
     // If the glass is too full and you move it, the water slops over the rim (see spill.ts).
-    const surface = this.slosh.step(Math.max(fill - this.spill.lost, 0), dt, turned.pitch, turned.yaw);
-    this.spillOver(fill, dt, surface);
+    // Pouring past the rim lifts the water up to the lip (a little domed), and it runs over.
+    const rise = this.shape ? ((this.rimY - this.shape.full) / (this.shape.full - this.shape.floor)) * Math.min(over, 1) : 0;
+    const surface = this.slosh.step(Math.max(fill - this.spill.lost, 0) + rise, dt, turned.pitch, turned.yaw);
+    this.spillOver(fill, dt, surface, over);
     const { topY, floorY } = liquidGeometry(this.shape, surface, this.liquid.geometry);
     this.drinkMaterial.uniforms.uFloor.value = floorY;
     this.drinkMaterial.uniforms.uTop.value = topY;
   }
 
-  /** Works out whether the water has risen above the rim, and throws drops if so. */
-  private spillOver(fill: number, dt: number, surface: Surface) {
+  /** Builds the sheet of water that runs over the rim and down the outside of this glass. */
+  private buildStream() {
+    const shape = this.shape!;
+    const outer = shape.outer ?? ((y: number) => shape.inner(y) + 8);
+    this.stream.build(this.rimY, shape.inner(this.rimY), outer);
+  }
+
+  /**
+   * Works out whether water is going over the rim: because you are pouring past it (`over`), or
+   * because the glass is tipped or sloshed so the water heaps up over one side. Then it runs
+   * down the outside as a sheet (see stream.ts) and splashes where it lands.
+   */
+  private spillOver(fill: number, dt: number, surface: Surface, over: number) {
     const shape = this.shape!;
     const span = shape.full - shape.floor;
-    const topY = shape.floor + Math.min(surface.level, 1.01) * span;
-    const radius = shape.inner(Math.min(topY, shape.full));
+    const topY = shape.floor + Math.min(surface.level, 1.08) * span;
+    const radius = shape.inner(Math.min(topY, this.rimY));
     const slope = Math.hypot(surface.slopeX, surface.slopeZ);
     const highest = topY + radius * slope;
-    const over = (highest - this.rimY) / span;
-    const spilled = this.spill.step(fill, over, dt);
-    if (spilled > 0 && slope > 1e-4) {
-      // The drops leave from the lowest-lying edge of the rim, the side the water is heaped towards.
-      const dx = surface.slopeX / slope;
-      const dz = surface.slopeZ / slope;
+    const tiltOver = (highest - this.rimY) / span;
+    const spilled = this.spill.step(fill, tiltOver, dt);
+    // Tipping spills over the side the water is heaped towards; pouring spills over the front.
+    const tilt = tiltOver > 0 && slope > 1e-4 ? Math.min(tiltOver * 8 + spilled * 40, 1) : 0;
+    const pour = Math.min(over * 1.4, 1);
+    if (tilt > pour) this.streamAngle = Math.atan2(surface.slopeZ, surface.slopeX);
+    const landing = this.stream.update(dt, Math.max(tilt, pour), this.streamAngle);
+    if (landing) {
+      // A few splashes where the water hits the table.
       this.turntable.updateWorldMatrix(true, false);
-      const from = this.turntable.localToWorld(new THREE.Vector3(dx * radius, this.rimY, dz * radius));
-      const centre = this.turntable.localToWorld(new THREE.Vector3(0, this.rimY, 0));
-      const out = from.clone().sub(centre).setY(0).normalize();
-      const size = this.holder.scale.x * 5;
-      this.droplets.emit(from, out, Math.max(1, Math.round(spilled * 220)), size);
+      const world = this.turntable.localToWorld(new THREE.Vector3(landing.x, 3, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), -this.streamAngle));
+      const centre = this.turntable.localToWorld(new THREE.Vector3(0, 3, 0));
+      const out = world.clone().sub(centre).setY(0).normalize();
+      if (Math.random() < dt * 22) this.droplets.emit(world, out, 1, this.holder.scale.x * 3.2);
     }
     this.droplets.update(dt);
   }
 
   dispose() {
     this.droplets.dispose();
+    this.stream.dispose();
     for (const part of this.parts) if (part.userData.own) part.geometry.dispose();
     this.liquid.geometry.dispose();
     this.glassMaterial.dispose();
