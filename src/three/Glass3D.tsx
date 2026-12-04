@@ -9,11 +9,12 @@ import { Spin } from './physics';
 /** Shared between the drag gesture and the 3D scene, without re-rendering React on every move. */
 export type GlassControl = {
   fill: number; // 0...1
+  over: number; // 0...1: how hard you are pouring past the rim (0 = not at all)
   spin: Spin;
 };
 
 export function useGlassControl(fill: number): GlassControl {
-  const ref = useRef<GlassControl>({ fill, spin: new Spin() });
+  const ref = useRef<GlassControl>({ fill, over: 0, spin: new Spin() });
   ref.current.fill = fill;
   return ref.current;
 }
@@ -92,7 +93,7 @@ export function Glass3D({ drink, control, onProblem }: { drink: DrinkId; control
         try {
           const now = Date.now();
           stage.setDrink(drinkRef.current);
-          stage.update((now - last) / 1000, control.fill, control.spin);
+          stage.update((now - last) / 1000, control.fill, control.spin, control.over);
           last = now;
           renderer.render(stage.scene, stage.camera);
           gl.endFrameEXP?.();

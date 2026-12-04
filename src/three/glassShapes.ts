@@ -26,6 +26,7 @@ export type LiquidShape = {
   floor: number; // where the drink sits
   full: number; // the highest it goes
   inner: (y: number) => number; // inside radius at a height
+  outer?: (y: number) => number; // outside radius at a height (defaults to a little more than inner)
 };
 
 const straight = (top: number, span: number, base: number, flare: number) => (y: number) =>
@@ -310,6 +311,7 @@ export const WATER_GLASS: ModelGlass = {
     return {
       floor: 32,
       full: 284, // just under the lip (the rim is at 300)
+      outer: (y: number) => 132 + (5 * y) / 300,
       inner: (y: number) => {
         const i = table.findIndex(([ty]) => ty >= y);
         if (i === -1) return table[table.length - 1][1];
