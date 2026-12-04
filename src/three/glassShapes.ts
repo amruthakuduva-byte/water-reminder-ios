@@ -4,6 +4,7 @@ import { blenderGlass } from './models/blenderGlass';
 import { teacup } from './models/teacup';
 import { cappuccino } from './models/cappuccino';
 import { carton } from './models/carton';
+import { cartonCap } from './models/cartonCap';
 import type { Surface } from './physics';
 
 // The glasses, built in code by spinning an outline around the middle (like a potter's wheel),
@@ -314,6 +315,7 @@ export type ModelGlass = {
   edge?: number; // 0 to 1: a thin dark line along the glass edges
   frost?: number; // 0 to 1: how milky the glass is
   lift?: number; // moves the model up in the card
+  solid?: { geometry: () => THREE.BufferGeometry; color: string }; // a solid coloured part (the carton cap)
   cameraY?: number; // how high the camera sits (default 0.78)
 };
 
@@ -344,6 +346,7 @@ export const WATER_GLASS: ModelGlass = {
   })(),
 };
 
+let cartonCapCache: THREE.BufferGeometry | null = null;
 let cartonCache: THREE.BufferGeometry | null = null;
 let cappuccinoCache: THREE.BufferGeometry | null = null;
 let teacupCache: THREE.BufferGeometry | null = null;
@@ -414,6 +417,7 @@ export const MILK_CARTON: ModelGlass = {
   height: 372,
   radius: 85,
   geometry: () => (cartonCache ??= decodeModel(carton, 172)),
+  solid: { geometry: () => (cartonCapCache ??= decodeModel(cartonCap, 172)), color: '#2F6FE0' },
   liquid: {
     floor: 8,
     full: 270, // just under the shoulders of the roof (the box part ends at 286)
@@ -430,7 +434,7 @@ export function modelFor(drink: DrinkId): ModelGlass | null {
   return null;
 }
 
-function decodeModel(m: typeof blenderGlass | typeof teacup | typeof cappuccino | typeof carton, scale: number) {
+function decodeModel(m: typeof blenderGlass | typeof teacup | typeof cappuccino | typeof carton | typeof cartonCap, scale: number) {
   const q = new Uint16Array(base64ToBytes(m.positions).buffer);
   const nq = new Int8Array(base64ToBytes(m.normals).buffer);
   const idxBytes = base64ToBytes(m.indices).buffer;
