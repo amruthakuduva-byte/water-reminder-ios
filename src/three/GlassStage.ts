@@ -93,7 +93,7 @@ export class GlassStage {
       this.camera.position.y = 1.8;
       this.camera.lookAt(0, 0.05, 0);
       this.glassMaterial.uniforms.uEdge.value = 1;
-      this.glassMaterial.uniforms.uFrost.value = 0.8;
+      this.glassMaterial.uniforms.uFrost.value = 0;
       this.drinkMaterial.uniforms.uFloor.value = cup.floorY;
       this.drinkMaterial.uniforms.uTop.value = cup.topY;
       // Orange like the tea in Blender, and see-through enough to see the bag in it.
