@@ -363,7 +363,7 @@ export const TEACUP: ModelGlass = {
 export const COFFEE_CUP: ModelGlass = {
   cameraY: 1.5,
   edge: 1,
-  frost: 1,
+  frost: 0.8,
   lift: 0.08,
   height: 196,
   radius: 175,
