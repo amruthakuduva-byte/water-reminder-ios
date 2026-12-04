@@ -7,7 +7,7 @@ out=['// "Cup of tea-01" by jhon maycon from BlenderKit (royalty free; credited 
      '// Units: 1 metre = 4500, the bottom of the saucer at y = 0. Positions are 16-bit steps inside each box, normals are 8-bit.',
      '// Made with scripts/pack-cup-of-tea.py. Do not edit by hand.']
 b=lambda a: base64.b64encode(a.tobytes()).decode()
-for pre,name in [('TB_tea','teaLiquid'),('TB_saucer','teaSaucer'),('TB_bubbles','teaBubbles'),('TB_sack','teaBagSack'),('TB_tag','teaBagTag'),('TB_string','teaBagString'),('TB_seeds','teaBagSeeds')]:
+for pre,name in [('TB_tea','teaLiquid'),('TB_bubbles','teaBubbles'),('TB_sack','teaBagSack'),('TB_tag','teaBagTag'),('TB_string','teaBagString'),('TB_seeds','teaBagSeeds')]:
     k=[x for x in keys if x.startswith(pre)][0]
     g=sc.geometry[k].copy()
     g.vertices=g.vertices*S
