@@ -81,10 +81,12 @@ export class GlassStage {
     this.camera.position.y = model?.cameraY ?? 0.78;
     this.camera.lookAt(0, model?.cameraY ? 0.05 : -0.03, 0);
     this.glassMaterial.uniforms.uEdge.value = model?.edge ?? 0;
+    this.glassMaterial.uniforms.uFrost.value = model?.frost ?? 0;
     if (model) {
       // The downloaded glass (kept in memory for next time).
       this.addPart(model.geometry(), 0, 0, false);
       this.fit(0.86 / Math.max(model.height, 2 * model.radius * 0.78), model.height, 0);
+      this.holder.position.y += model.lift ?? 0;
       this.shape = model.liquid;
       this.rimY = model.height;
       return;
@@ -121,6 +123,7 @@ export class GlassStage {
     const { topY, floorY } = liquidGeometry(this.shape, surface, this.liquid.geometry);
     this.drinkMaterial.uniforms.uFloor.value = floorY;
     this.drinkMaterial.uniforms.uTop.value = topY;
+    this.drinkMaterial.uniforms.uArtR.value = this.shape.inner(topY);
   }
 
   dispose() {

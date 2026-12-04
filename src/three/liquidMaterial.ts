@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { LiquidLook } from '../drinks';
+import { latteArt } from './models/latteArt';
+import { base64ToBytes } from './glassShapes';
 
 // The drink's own look, written as a small shader so it can do what liquids do:
 // - darker and richer the deeper you look into it, lighter near the top
@@ -17,8 +19,10 @@ const vertexShader = /* glsl */ `
   varying vec3 vView;
   varying float vDepth;
   varying float vTop;
+  varying vec2 vXZ;
 
   void main() {
+    vXZ = position.xz;
     vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
     vNormal = normalize(normalMatrix * normal);
     vView = normalize(-viewPosition.xyz);
@@ -35,6 +39,10 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uSurface;
   uniform float uClarity;
   uniform samplerCube uEnv;
+  uniform sampler2D uArt;
+  uniform float uArtOn;
+  uniform float uArtR;
+  varying vec2 vXZ;
   varying vec3 vNormal;
   varying vec3 vView;
   varying float vDepth;
@@ -50,6 +58,12 @@ const fragmentShader = /* glsl */ `
     // Colour: deep at the bottom, lighter near the top, the surface a touch lighter still.
     vec3 body = mix(uDeep, uShallow, smoothstep(0.0, 1.0, vDepth));
     vec3 color = mix(body, uSurface, vTop * 0.35);
+    // Latte art: the picture laid flat on the top surface.
+    if (uArtOn > 0.5 && vTop > 0.5) {
+      vec2 auv = vec2(vXZ.x, -vXZ.y) / (2.0 * uArtR) + 0.5;
+      vec3 art = pow(texture2D(uArt, clamp(auv, 0.0, 1.0)).rgb, vec3(2.2));
+      color = art * 0.92;
+    }
 
     // Clear drinks bend the room behind them (refraction), tinted by the drink.
     vec3 bent = textureCube(uEnv, refract(-v, n, 0.75)).rgb;
@@ -101,6 +115,9 @@ export function makeLiquidMaterial(env: THREE.CubeTexture) {
       uShallow: { value: new THREE.Color() },
       uSurface: { value: new THREE.Color() },
       uClarity: { value: 0.7 },
+      uArt: { value: null },
+      uArtOn: { value: 0 },
+      uArtR: { value: 100 },
       uEnv: { value: env },
       uFloor: { value: 0 },
       uTop: { value: 1 },
@@ -116,4 +133,17 @@ export function setLiquidLook(material: THREE.ShaderMaterial, look: LiquidLook) 
   (material.uniforms.uShallow.value as THREE.Color).set(look.shallow);
   (material.uniforms.uSurface.value as THREE.Color).set(look.surface);
   material.uniforms.uClarity.value = look.clarity;
+  material.uniforms.uArtOn.value = look.art ? 1 : 0;
+  if (look.art && !material.uniforms.uArt.value) material.uniforms.uArt.value = makeLatteTexture();
+}
+
+let latteTexture: THREE.DataTexture | null = null;
+function makeLatteTexture() {
+  if (latteTexture) return latteTexture;
+  const bytes = base64ToBytes(latteArt.rgb);
+  latteTexture = new THREE.DataTexture(bytes, latteArt.size, latteArt.size, THREE.RGBAFormat);
+  latteTexture.minFilter = THREE.LinearFilter;
+  latteTexture.magFilter = THREE.LinearFilter;
+  latteTexture.needsUpdate = true;
+  return latteTexture;
 }

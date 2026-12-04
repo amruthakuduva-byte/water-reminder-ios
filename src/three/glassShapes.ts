@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { DrinkId } from '../drinks';
 import { blenderGlass } from './models/blenderGlass';
 import { teacup } from './models/teacup';
+import { cappuccino } from './models/cappuccino';
 import type { Surface } from './physics';
 
 // The glasses, built in code by spinning an outline around the middle (like a potter's wheel),
@@ -294,6 +295,8 @@ export type ModelGlass = {
   radius: number; // its widest outer radius at that height
   liquid: LiquidShape;
   edge?: number; // 0 to 1: a thin dark line along the glass edges
+  frost?: number; // 0 to 1: how milky the glass is
+  lift?: number; // moves the model up in the card
   cameraY?: number; // how high the camera sits (default 0.78)
 };
 
@@ -324,12 +327,15 @@ export const WATER_GLASS: ModelGlass = {
   })(),
 };
 
+let cappuccinoCache: THREE.BufferGeometry | null = null;
 let teacupCache: THREE.BufferGeometry | null = null;
 
 /** A clear glass teacup on a saucer (Amrutha's Cup.blend). About 224 tall at this scale. */
 export const TEACUP: ModelGlass = {
   cameraY: 1.8,
   edge: 1,
+  frost: 1,
+  lift: 0.1,
   height: 195,
   radius: 235, // the saucer (a bit less, so the cup fills the card)
   geometry: () => (teacupCache ??= decodeModel(teacup, 157.5)),
@@ -353,13 +359,42 @@ export const TEACUP: ModelGlass = {
   })(),
 };
 
+/** The glass cappuccino cup (cup shape from the downloaded "Cup of coffee", glass saucer): space inside measured from the model. */
+export const COFFEE_CUP: ModelGlass = {
+  cameraY: 1.5,
+  edge: 1,
+  frost: 1,
+  lift: 0.08,
+  height: 196,
+  radius: 175,
+  geometry: () => (cappuccinoCache ??= decodeModel(cappuccino, 100)),
+  liquid: (() => {
+    const table = [
+      [44, 50], [50, 88], [64, 100], [196, 102],
+    ];
+    return {
+      floor: 44,
+      full: 170, // just under the rim (the rim is at 196)
+      inner: (y: number) => {
+        const i = table.findIndex(([ty]) => ty >= y);
+        if (i === -1) return table[table.length - 1][1];
+        if (i === 0) return table[0][1];
+        const [ay, ar] = table[i - 1];
+        const [by, br] = table[i];
+        return ar + ((br - ar) * (y - ay)) / (by - ay);
+      },
+    };
+  })(),
+};
+
 export function modelFor(drink: DrinkId): ModelGlass | null {
   if (drink === 'water' || drink === 'sparkling') return WATER_GLASS;
   if (drink === 'tea') return TEACUP;
+  if (drink === 'coffee') return COFFEE_CUP;
   return null;
 }
 
-function decodeModel(m: typeof blenderGlass | typeof teacup, scale: number) {
+function decodeModel(m: typeof blenderGlass | typeof teacup | typeof cappuccino, scale: number) {
   const q = new Uint16Array(base64ToBytes(m.positions).buffer);
   const nq = new Int8Array(base64ToBytes(m.normals).buffer);
   const idxBytes = base64ToBytes(m.indices).buffer;
@@ -384,7 +419,7 @@ function decodeModel(m: typeof blenderGlass | typeof teacup, scale: number) {
 }
 
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-function base64ToBytes(text: string) {
+export function base64ToBytes(text: string) {
   const lookup = new Uint8Array(128);
   for (let i = 0; i < B64.length; i++) lookup[B64.charCodeAt(i)] = i;
   let len = (text.length * 3) / 4;
