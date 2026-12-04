@@ -98,8 +98,8 @@ export function GlassPicker({
         <Svg width={size.w} height={size.h} style={StyleSheet.absoluteFill}>
           <Defs>
             <LinearGradient id="cardBg" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#DBE0EB" />
-              <Stop offset="1" stopColor="#EBEDF2" />
+              <Stop offset="0" stopColor="#B9BDC8" />
+              <Stop offset="1" stopColor="#D3D6DE" />
             </LinearGradient>
           </Defs>
           <Rect x={0} y={0} width={size.w} height={size.h} fill="url(#cardBg)" />
