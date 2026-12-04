@@ -326,18 +326,17 @@ let teacupCache: THREE.BufferGeometry | null = null;
 
 /** A clear glass teacup on a saucer (Amrutha's Cup.blend). About 224 tall at this scale. */
 export const TEACUP: ModelGlass = {
-  height: 224,
-  radius: 280, // the saucer (a little less than its real 300, so the cup shows bigger)
-  geometry: () => (teacupCache ??= decodeModel(teacup, 500)),
+  height: 195,
+  radius: 280, // the saucer
+  geometry: () => (teacupCache ??= decodeModel(teacup, 157.5)),
   liquid: (() => {
-    // Inside radius up the bowl, measured from the model (height, radius), a little inside the wall.
+    // Inside radius up the bowl (height, radius), a little inside the glass wall.
     const table = [
-      [20, 44], [25, 92], [30, 96], [35, 103], [40, 106], [50, 118], [60, 124], [70, 134], [80, 140],
-      [95, 150], [110, 153], [130, 162], [150, 165], [170, 168], [190, 170], [210, 172], [222, 173],
+      [49, 50], [53, 80], [88, 133], [155, 161], [195, 168],
     ];
     return {
-      floor: 21,
-      full: 206, // just under the rim (the rim is at 224)
+      floor: 49,
+      full: 180, // just under the rim (the rim is at 195)
       inner: (y: number) => {
         const i = table.findIndex(([ty]) => ty >= y);
         if (i === -1) return table[table.length - 1][1];

@@ -39,7 +39,7 @@ export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose:
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>Add a drink</Text>
-            <Text style={styles.subtitle}>Drag the glass to pour how much you had</Text>
+            <Text style={styles.subtitle}>Slide the ruler or drag the glass to set how much</Text>
           </View>
           <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
             <Text style={styles.close}>Close</Text>
