@@ -74,13 +74,17 @@ export class Droplets {
     }
   }
 
-  update(dt: number) {
+  /** floorY: the height of the table; drops vanish when they land on it. */
+  update(dt: number, floorY = -Infinity) {
     for (const d of this.pool) {
       if (d.life <= 0) continue;
       d.life -= dt;
       d.velocity.y -= Droplets.gravity * dt;
       d.mesh.position.addScaledVector(d.velocity, dt);
-      if (d.life <= 0) d.mesh.visible = false;
+      if (d.life <= 0 || d.mesh.position.y < floorY) {
+        d.life = 0;
+        d.mesh.visible = false;
+      }
     }
   }
 

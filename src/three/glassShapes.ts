@@ -310,7 +310,7 @@ export const WATER_GLASS: ModelGlass = {
     ];
     return {
       floor: 32,
-      full: 284, // just under the lip (the rim is at 300)
+      full: 293, // right up under the lip (the rim is at 300)
       outer: (y: number) => 132 + (5 * y) / 300,
       inner: (y: number) => {
         const i = table.findIndex(([ty]) => ty >= y);
