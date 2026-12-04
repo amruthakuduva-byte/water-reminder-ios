@@ -109,7 +109,7 @@ export class GlassStage {
       this.rimY = model.height;
       if (drink === 'tea') {
         // A tea bag in the cup: the bag shows through the glass, the string and tag sit outside.
-        const bag = makeTeaBag();
+        const bag = makeTeaBag(model.height, 178, (y) => 160 + (y - 100) * 0.28);
         this.addExtra(bag.inside, 5);
         this.addExtra(bag.outside, 20);
       }
