@@ -293,6 +293,7 @@ export type ModelGlass = {
   height: number; // we scale the model to this height
   radius: number; // its widest outer radius at that height
   liquid: LiquidShape;
+  cameraY?: number; // how high the camera sits (default 0.78)
 };
 
 let glassCache: THREE.BufferGeometry | null = null;
@@ -326,6 +327,7 @@ let teacupCache: THREE.BufferGeometry | null = null;
 
 /** A clear glass teacup on a saucer (Amrutha's Cup.blend). About 224 tall at this scale. */
 export const TEACUP: ModelGlass = {
+  cameraY: 1.3,
   height: 195,
   radius: 280, // the saucer
   geometry: () => (teacupCache ??= decodeModel(teacup, 157.5)),
