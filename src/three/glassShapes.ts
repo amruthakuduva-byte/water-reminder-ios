@@ -294,6 +294,8 @@ export type ModelGlass = {
   radius: number; // its widest outer radius at that height
   liquid: LiquidShape;
   edge?: number; // 0 to 1: a thin dark line along the glass edges
+  frost?: number; // 0 to 1: how milky the glass is
+  lift?: number; // moves the model up in the card
   cameraY?: number; // how high the camera sits (default 0.78)
 };
 
@@ -330,6 +332,8 @@ let teacupCache: THREE.BufferGeometry | null = null;
 export const TEACUP: ModelGlass = {
   cameraY: 1.8,
   edge: 1,
+  frost: 1,
+  lift: 0.1,
   height: 195,
   radius: 235, // the saucer (a bit less, so the cup fills the card)
   geometry: () => (teacupCache ??= decodeModel(teacup, 157.5)),
