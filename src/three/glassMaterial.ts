@@ -41,8 +41,11 @@ const fragmentShader = /* glsl */ `
     float alpha = 0.1 + 0.6 * fresnel + 0.25 * length(room) * fresnel;
     alpha = clamp(alpha + spec, 0.0, 0.92);
     // Frosted glass: a milky haze you can still see through.
-    color = mix(color, vec3(0.9, 0.92, 0.95), uFrost * 0.5);
-    alpha = max(alpha, uFrost * 0.38);
+    // The haze is light in the middle (so the drink keeps its bright colour) and stronger at the edges,
+    // and the far wall adds hardly any, otherwise the drink looks washed out and muddy.
+    float haze = uFrost * (gl_FrontFacing ? 1.0 : 0.2);
+    color = mix(color, vec3(0.92, 0.94, 0.97), haze * (0.2 + 0.4 * fresnel));
+    alpha = max(alpha, haze * (0.07 + 0.3 * fresnel));
     // Thick glass shows a thin dark line where you look along its wall (the rim and saucer edge).
     float line = uEdge * smoothstep(0.8, 0.96, 1.0 - facing);
     color = mix(color, vec3(0.22), line * 0.8);

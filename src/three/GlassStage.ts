@@ -5,6 +5,7 @@ import { makeGlassMaterial } from './glassMaterial';
 import { makeLiquidMaterial, setLiquidLook } from './liquidMaterial';
 import { Slosh, Spin } from './physics';
 import { makeStudioEnv } from './studioEnv';
+import { disposeGroup, makeOrangeSlice, makeTeaBag } from './garnish';
 
 /**
  * The 3D scene for one glass: lights, the glass, and the drink inside.
@@ -19,6 +20,7 @@ export class GlassStage {
   private turntable = new THREE.Group(); // holds the glass and the drink together
   private liquid = new THREE.Mesh(new THREE.BufferGeometry());
   private parts: THREE.Mesh[] = [];
+  private extras: THREE.Object3D[] = []; // things on the glass: the tea bag, the orange slice
   private shape: LiquidShape | null = null;
   private slosh = new Slosh();
   private rimY = 1; // height of the rim, in the glass's own units
@@ -76,6 +78,11 @@ export class GlassStage {
       if (part.userData.own) part.geometry.dispose();
     }
     this.parts = [];
+    for (const extra of this.extras) {
+      this.turntable.remove(extra);
+      disposeGroup(extra);
+    }
+    this.extras = [];
     this.slosh = new Slosh();
 
     const model = modelFor(drink);
@@ -100,6 +107,12 @@ export class GlassStage {
       this.holder.position.y += model.lift ?? 0;
       this.shape = model.liquid;
       this.rimY = model.height;
+      if (drink === 'tea') {
+        // A tea bag in the cup: the bag shows through the glass, the string and tag sit outside.
+        const bag = makeTeaBag(model.height, 178, (y) => 160 + (y - 100) * 0.28);
+        this.addExtra(bag.inside, 5);
+        this.addExtra(bag.outside, 20);
+      }
       return;
     }
 
@@ -119,6 +132,7 @@ export class GlassStage {
     this.fit(1 / Math.max(height, (maxR + handleReach) * 0.95), height, (maxR - handleReach) / 2);
     this.shape = liquidShapeFor(p);
     this.rimY = height;
+    if (drink === 'juice') this.addExtra(makeOrangeSlice(p.radius(p.top), height), 20);
   }
 
   /** Moves everything on by `dt` seconds. */
@@ -138,12 +152,19 @@ export class GlassStage {
   }
 
   dispose() {
+    for (const extra of this.extras) disposeGroup(extra);
     for (const part of this.parts) if (part.userData.own) part.geometry.dispose();
     this.liquid.geometry.dispose();
     this.glassMaterial.dispose();
     this.drinkMaterial.dispose();
     this.solidMaterial.dispose();
     this.env.dispose();
+  }
+
+  private addExtra(group: THREE.Object3D, order: number) {
+    group.traverse((o) => (o.renderOrder = order));
+    this.extras.push(group);
+    this.turntable.add(group);
   }
 
   private addPart(geometry: THREE.BufferGeometry, x: number, y: number, own: boolean) {
