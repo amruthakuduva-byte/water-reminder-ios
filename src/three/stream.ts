@@ -169,7 +169,7 @@ export class Stream {
   // Small beads of water that run down the outside next to the sheet, like real drips.
   private beads: { mesh: THREE.Mesh; y: number; speed: number; z: number }[] = [];
   private beadGeometry = new THREE.SphereGeometry(1, 10, 8);
-  private beadMaterial = new THREE.MeshBasicMaterial({ color: '#d8ebf8', transparent: true, opacity: 0.85 });
+  private beadMaterial = new THREE.MeshBasicMaterial({ color: '#d8ebf8', transparent: true, opacity: 0.6 });
   private outside: (y: number) => number = () => 100;
   private rim = 300;
   private beadTimer = 0;
@@ -229,7 +229,7 @@ export class Stream {
         // Beads run at the edges of the sheet, so they read as separate drips.
         const side = Math.random() < 0.5 ? -1 : 1;
         bead.z = side * this.outside(this.rim) * (0.12 + Math.random() * 0.3) * this.material.uniforms.uWidth.value * 2.2;
-        bead.mesh.scale.setScalar(3 + Math.random() * 3.5);
+        bead.mesh.scale.setScalar(2 + Math.random() * 2.5);
         bead.mesh.visible = true;
       }
     }
@@ -244,7 +244,7 @@ export class Stream {
         continue;
       }
       b.mesh.position.set(this.outside(b.y) + 5, b.y, b.z);
-      b.mesh.scale.y = b.mesh.scale.x * (1 + b.speed / 260); // stretch as they speed up
+      b.mesh.scale.y = b.mesh.scale.x * (1.6 + b.speed / 90); // stretch as they speed up
     }
   }
 

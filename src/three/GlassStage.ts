@@ -8,6 +8,9 @@ import { Droplets, Spill } from './spill';
 import { Stream } from './stream';
 import { makeStudioEnv } from './studioEnv';
 
+/** Which side of the glass the pour runs over (radians around it: 0 = right, a little towards you). */
+const POUR_SIDE = 0.4;
+
 /**
  * The 3D scene for one glass: lights, the glass, and the drink inside.
  * Plain three.js, so it runs the same on the phone (expo-gl) and in the browser.
@@ -26,7 +29,7 @@ export class GlassStage {
   private spill = new Spill();
   private droplets = new Droplets(this.scene);
   private stream = new Stream();
-  private streamAngle = 0.4; // pours over the right-hand edge of the glass, so you see it run down the outside
+  private streamAngle = POUR_SIDE; // pours over the right-hand edge of the glass, so you see it run down the outside
   private rimY = 1; // height of the rim, in the glass's own units
   private drink: DrinkId | null = null;
   private time = 0;
@@ -159,7 +162,10 @@ export class GlassStage {
     // Tipping spills over the side the water is heaped towards; pouring spills over the front.
     const tilt = tiltOver > 0 && slope > 1e-4 ? Math.min(tiltOver * 8 + spilled * 40, 1) : 0;
     const pour = Math.min(over * 1.4, 1);
-    if (tilt > pour) this.streamAngle = Math.atan2(surface.slopeZ, surface.slopeX);
+    // Pouring past the rim always spills over the same (right-hand) side, so it never jumps about
+    // with the small wobbles of your finger. Only a clearly tipped glass picks its own side.
+    if (over < 0.05 && slope > 0.12 && tilt > 0) this.streamAngle = Math.atan2(surface.slopeZ, surface.slopeX);
+    else if (over >= 0.05) this.streamAngle = POUR_SIDE;
     const landing = this.stream.update(dt, Math.max(tilt, pour), this.streamAngle);
     if (landing) {
       // A few splashes where the water hits the table.
@@ -169,7 +175,8 @@ export class GlassStage {
       const out = world.clone().sub(centre).setY(0).normalize();
       if (Math.random() < dt * 22) this.droplets.emit(world, out, 1, this.holder.scale.x * 3.2);
     }
-    this.droplets.update(dt);
+    // Drops vanish when they land on the table (the glass stands at holder.position.y).
+    this.droplets.update(dt, this.holder.position.y);
   }
 
   dispose() {
