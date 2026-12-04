@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { DRINKS, DrinkId } from '../drinks';
 import { glassGeometry, liquidGeometry, LiquidShape, liquidShapeFor, modelFor, PROFILES } from './glassShapes';
 import { makeLiquidMaterial, setLiquidLook } from './liquidMaterial';
-import { Slosh, Spin } from './physics';
+import { Slosh, Spin, Surface } from './physics';
+import { Droplets, Spill } from './spill';
 import { makeStudioEnv } from './studioEnv';
 
 /**
@@ -20,6 +21,9 @@ export class GlassStage {
   private parts: THREE.Mesh[] = [];
   private shape: LiquidShape | null = null;
   private slosh = new Slosh();
+  private spill = new Spill();
+  private droplets = new Droplets(this.scene);
+  private rimY = 1; // height of the rim, in the glass's own units
   private drink: DrinkId | null = null;
   private time = 0;
 
@@ -30,8 +34,8 @@ export class GlassStage {
   private glassMaterial = new THREE.MeshPhongMaterial({
     envMap: this.env,
     combine: THREE.MixOperation,
-    reflectivity: 0.12,
-    color: new THREE.Color('#cfdcf5'),
+    reflectivity: 0.16,
+    color: new THREE.Color('#e4ecf6'),
     specular: new THREE.Color('#ffffff'),
     shininess: 220,
     transparent: true,
@@ -78,6 +82,7 @@ export class GlassStage {
     this.drink = drink;
     const d = DRINKS[drink];
     setLiquidLook(this.drinkMaterial, d.liquid);
+    this.droplets.setColor(d.liquid.shallow);
 
     for (const part of this.parts) {
       this.turntable.remove(part);
@@ -85,6 +90,7 @@ export class GlassStage {
     }
     this.parts = [];
     this.slosh = new Slosh();
+    this.spill = new Spill();
 
     const model = modelFor(drink);
     if (model) {
@@ -92,6 +98,7 @@ export class GlassStage {
       this.addPart(model.geometry(), 0, 0, false);
       this.fit(1 / Math.max(model.height, 2 * model.radius * 0.95), model.height, 0);
       this.shape = model.liquid;
+      this.rimY = model.height;
       return;
     }
 
@@ -110,6 +117,7 @@ export class GlassStage {
     }
     this.fit(1 / Math.max(height, (maxR + handleReach) * 0.95), height, (maxR - handleReach) / 2);
     this.shape = liquidShapeFor(p);
+    this.rimY = height;
   }
 
   /** Moves everything on by `dt` seconds. */
@@ -121,13 +129,40 @@ export class GlassStage {
 
     if (!this.shape) return;
     // The water keeps level with the ground and sloshes as you tip and turn the glass.
-    const surface = this.slosh.step(fill, dt, turned.pitch, turned.yaw);
+    // If the glass is too full and you move it, the water slops over the rim (see spill.ts).
+    const surface = this.slosh.step(Math.max(fill - this.spill.lost, 0), dt, turned.pitch, turned.yaw);
+    this.spillOver(fill, dt, surface);
     const { topY, floorY } = liquidGeometry(this.shape, surface, this.liquid.geometry);
     this.drinkMaterial.uniforms.uFloor.value = floorY;
     this.drinkMaterial.uniforms.uTop.value = topY;
   }
 
+  /** Works out whether the water has risen above the rim, and throws drops if so. */
+  private spillOver(fill: number, dt: number, surface: Surface) {
+    const shape = this.shape!;
+    const span = shape.full - shape.floor;
+    const topY = shape.floor + Math.min(surface.level, 1.01) * span;
+    const radius = shape.inner(Math.min(topY, shape.full));
+    const slope = Math.hypot(surface.slopeX, surface.slopeZ);
+    const highest = topY + radius * slope;
+    const over = (highest - this.rimY) / span;
+    const spilled = this.spill.step(fill, over, dt);
+    if (spilled > 0 && slope > 1e-4) {
+      // The drops leave from the lowest-lying edge of the rim, the side the water is heaped towards.
+      const dx = surface.slopeX / slope;
+      const dz = surface.slopeZ / slope;
+      this.turntable.updateWorldMatrix(true, false);
+      const from = this.turntable.localToWorld(new THREE.Vector3(dx * radius, this.rimY, dz * radius));
+      const centre = this.turntable.localToWorld(new THREE.Vector3(0, this.rimY, 0));
+      const out = from.clone().sub(centre).setY(0).normalize();
+      const size = this.holder.scale.x * 5;
+      this.droplets.emit(from, out, Math.max(1, Math.round(spilled * 220)), size);
+    }
+    this.droplets.update(dt);
+  }
+
   dispose() {
+    this.droplets.dispose();
     for (const part of this.parts) if (part.userData.own) part.geometry.dispose();
     this.liquid.geometry.dispose();
     this.glassMaterial.dispose();
