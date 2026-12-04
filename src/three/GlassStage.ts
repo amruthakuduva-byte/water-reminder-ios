@@ -26,7 +26,7 @@ export class GlassStage {
   private spill = new Spill();
   private droplets = new Droplets(this.scene);
   private stream = new Stream();
-  private streamAngle = 0.95; // pours over the right-hand side of the glass (a bit towards you), so you see it arc over the lip
+  private streamAngle = 0.4; // pours over the right-hand edge of the glass, so you see it run down the outside
   private rimY = 1; // height of the rim, in the glass's own units
   private drink: DrinkId | null = null;
   private time = 0;
@@ -90,7 +90,7 @@ export class GlassStage {
     if (model) {
       // The downloaded glass (kept in memory for next time).
       this.addPart(model.geometry(), 0, 0, false);
-      this.fit(1 / Math.max(model.height, 2 * model.radius * 0.95), model.height, 0);
+      this.fit(0.86 / Math.max(model.height, 2 * model.radius * 0.95), model.height, 0);
       this.shape = model.liquid;
       this.rimY = model.height;
       this.buildStream();

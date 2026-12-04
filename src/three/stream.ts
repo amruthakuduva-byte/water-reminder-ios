@@ -45,7 +45,9 @@ const fragmentShader = /* glsl */ `
     // A little thicker (more solid) where it rolls over the lip.
     float lip = smoothstep(0.22, 0.0, vV);
     vec3 color = mix(uColor * 0.92, vec3(1.0), 0.18 + 0.6 * streak * ripple);
-    float alpha = (0.6 + 0.25 * streak + 0.15 * lip) * edge * head * tail * mix(0.75, 1.0, uFlow);
+    float rimLight = smoothstep(0.55, 0.0, vU) + smoothstep(0.45, 1.0, vU);
+    color = mix(color, vec3(1.0), 0.45 * clamp(rimLight, 0.0, 1.0));
+    float alpha = (0.55 + 0.2 * streak + 0.15 * lip) * edge * head * tail * mix(0.75, 1.0, uFlow);
     gl_FragColor = vec4(color, alpha);
     #include <colorspace_fragment>
   }
@@ -54,8 +56,8 @@ const fragmentShader = /* glsl */ `
 export class Stream {
   static speed = 1.9; // how fast the water runs down (ribbon lengths per second)
   static drain = 1.5; // how fast the tail drains once you stop
-  static widthMin = 0.16; // half-width of a trickle, in radians
-  static widthMax = 0.3; // ...and of a full flow
+  static widthMin = 0.14; // half-width of a trickle, in radians
+  static widthMax = 0.26; // ...and of a full flow
 
   readonly mesh = new THREE.Group();
   private ribbon = new THREE.Mesh();
@@ -93,6 +95,13 @@ export class Stream {
     this.puddle.renderOrder = 5;
     this.puddle.visible = false;
     this.mesh.add(this.ribbon, this.puddle);
+    for (let i = 0; i < 24; i++) {
+      const mesh = new THREE.Mesh(this.beadGeometry, this.beadMaterial);
+      mesh.visible = false;
+      mesh.renderOrder = 16;
+      this.mesh.add(mesh);
+      this.beads.push({ mesh, y: -1, speed: 0, z: 0 });
+    }
   }
 
   setColor(color: string) {
@@ -119,6 +128,8 @@ export class Stream {
     for (let i = 1; i < path.length; i++) {
       lengths.push(lengths[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
     }
+    this.outside = outside;
+    this.rim = rim;
     const total = lengths[lengths.length - 1];
     const across = 12;
     const position: number[] = [];
@@ -154,6 +165,14 @@ export class Stream {
   }
 
   private puddleScale = 50;
+
+  // Small beads of water that run down the outside next to the sheet, like real drips.
+  private beads: { mesh: THREE.Mesh; y: number; speed: number; z: number }[] = [];
+  private beadGeometry = new THREE.SphereGeometry(1, 10, 8);
+  private beadMaterial = new THREE.MeshBasicMaterial({ color: '#d8ebf8', transparent: true, opacity: 0.85 });
+  private outside: (y: number) => number = () => 100;
+  private rim = 300;
+  private beadTimer = 0;
 
   /**
    * Moves the water on. flow: 0...1 how strongly it is pouring over. angle: which side of the
@@ -195,7 +214,38 @@ export class Stream {
       this.puddle.scale.set(r, r * 0.8, 1);
       this.puddleMaterial.opacity = 0.18 + 0.4 * Math.min(this.puddleSize * 2, 1);
     }
+    this.updateBeads(dt, flow, pouring);
     return landing ? this.foot.clone() : null;
+  }
+
+  private updateBeads(dt: number, flow: number, pouring: boolean) {
+    this.beadTimer += dt;
+    if (pouring && this.front > 0.15 && this.beadTimer > 0.05 / (0.3 + flow)) {
+      this.beadTimer = 0;
+      const bead = this.beads.find((b) => b.y < 0);
+      if (bead) {
+        bead.y = this.rim - 4;
+        bead.speed = 10 + Math.random() * 20;
+        // Beads run at the edges of the sheet, so they read as separate drips.
+        const side = Math.random() < 0.5 ? -1 : 1;
+        bead.z = side * this.outside(this.rim) * (0.12 + Math.random() * 0.3) * this.material.uniforms.uWidth.value * 2.2;
+        bead.mesh.scale.setScalar(3 + Math.random() * 3.5);
+        bead.mesh.visible = true;
+      }
+    }
+    for (const b of this.beads) {
+      if (b.y < 0) continue;
+      // They creep off the lip, then pick up speed as they run down.
+      b.speed = Math.min(b.speed + dt * 190, 210);
+      b.y -= b.speed * dt;
+      if (b.y < 8) {
+        b.y = -1;
+        b.mesh.visible = false;
+        continue;
+      }
+      b.mesh.position.set(this.outside(b.y) + 5, b.y, b.z);
+      b.mesh.scale.y = b.mesh.scale.x * (1 + b.speed / 260); // stretch as they speed up
+    }
   }
 
   dispose() {
@@ -203,5 +253,7 @@ export class Stream {
     this.puddle.geometry.dispose();
     this.material.dispose();
     this.puddleMaterial.dispose();
+    this.beadGeometry.dispose();
+    this.beadMaterial.dispose();
   }
 }

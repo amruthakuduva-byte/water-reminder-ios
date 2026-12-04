@@ -35,8 +35,8 @@ const fragmentShader = /* glsl */ `
                + pow(max(dot(n, normalize(fill + v)), 0.0), 90.0) * 0.35;
 
     // Thin glass: a faint tint, bright reflections strongest at the edges.
-    vec3 color = uTint * 0.9 + room * (0.18 + 0.7 * fresnel) + vec3(spec);
-    float alpha = 0.07 + 0.55 * fresnel + 0.25 * length(room) * fresnel;
+    vec3 color = uTint * 0.75 + room * (0.1 + 0.9 * fresnel) + vec3(spec);
+    float alpha = 0.1 + 0.6 * fresnel + 0.25 * length(room) * fresnel;
     alpha = clamp(alpha + spec, 0.0, 0.92);
     gl_FragColor = vec4(color, alpha);
     #include <colorspace_fragment>
