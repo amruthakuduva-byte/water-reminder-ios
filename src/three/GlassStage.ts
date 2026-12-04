@@ -80,6 +80,7 @@ export class GlassStage {
     // Models can ask to be seen from a bit higher up (the tea cup, so you look into it).
     this.camera.position.y = model?.cameraY ?? 0.78;
     this.camera.lookAt(0, model?.cameraY ? 0.05 : -0.03, 0);
+    this.glassMaterial.uniforms.uEdge.value = model?.edge ?? 0;
     if (model) {
       // The downloaded glass (kept in memory for next time).
       this.addPart(model.geometry(), 0, 0, false);
