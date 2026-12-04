@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { decodeModel } from './glassShapes';
+import { teaBagSack, teaBagSeeds, teaBagString, teaBagTag } from './models/teabag';
 
 // Little extras that sit on a glass, built from code (no model files):
 // - an orange slice on the rim of the juice glass
@@ -96,100 +98,57 @@ export function makeOrangeSlice(rimRadius: number, rimY: number, size = 31): THR
   return group;
 }
 
-/** A pillow-shaped paper tea bag (a front and a back that meet at the seam). */
-function teaBagBody(w: number, h: number, depth: number) {
-  const SX = 14;
-  const SY = 18;
-  const geo = (side: 1 | -1) => {
-    const g = new THREE.PlaneGeometry(w, h, SX, SY);
-    const p = g.getAttribute('position') as THREE.BufferAttribute;
-    const colors = new Float32Array(p.count * 3);
-    const paper = new THREE.Color('#FFF6E0');
-    const stained = new THREE.Color('#F0B15A');
-    const seam = new THREE.Color('#E9D8B0');
-    const c = new THREE.Color();
-    for (let i = 0; i < p.count; i++) {
-      const u = (p.getX(i) / w) * 2; // -1..1
-      const v = (p.getY(i) / h) * 2; // -1 (bottom) .. 1 (top)
-      const edge = Math.max(0, 1 - u * u) * Math.max(0, 1 - v * v);
-      let z = depth * Math.pow(edge, 0.45);
-      // The folded top strip is flat.
-      if (v > 0.74) z = depth * 0.18 * Math.max(0, 1 - u * u);
-      p.setZ(i, side * z);
-      // Paper at the top, stained with tea lower down.
-      const stain = THREE.MathUtils.smoothstep(0.35 - v, 0, 1.2) * 0.55;
-      c.copy(paper).lerp(stained, stain);
-      if (Math.abs(v - 0.74) < 0.04) c.copy(seam);
-      colors[i * 3] = c.r;
-      colors[i * 3 + 1] = c.g;
-      colors[i * 3 + 2] = c.b;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    g.computeVertexNormals();
-    return g;
-  };
-  const group = new THREE.Group();
-  // Drawn over the drink without depth testing, so the bag shows through the tea instead of hiding in it.
-  const material = phong({ vertexColors: true, shininess: 12, specular: '#444444', depthTest: false, opacity: 0.92 });
-  const front = new THREE.Mesh(geo(1), material);
-  const back = new THREE.Mesh(geo(-1), material);
-  group.add(front, back);
-  return group;
-}
+/** The tea bag, with a way to sink it into the tea as the cup fills. */
+export type TeaBag = { inside: THREE.Group; outside: THREE.Group; setLevel: (topY: number) => void };
 
 /**
- * A tea bag hanging in the cup, its string over the rim on the front left and a paper tag
- * hanging down the outside. `rimY` is the top of the cup. `radiusAt(y)` is the outside radius.
+ * The tea bag from the user's Blender "Cup of tea", exactly as it is there: the bag with its tea leaves,
+ * the string over the rim and the paper tag. The bag hangs in the tea, just under the surface, wherever the
+ * tea comes up to (see setLevel), and is tinted golden like it is when you look at it through the tea.
  */
-export function makeTeaBag(rimY: number, rimRadius: number, outerRadiusAt: (y: number) => number): { inside: THREE.Group; outside: THREE.Group } {
-  const angle = -0.62; // round the cup from the front towards the left (radians)
-  // A spot on the cup: r from the middle, y up from the bottom.
-  const point = (r: number, y: number) => new THREE.Vector3(Math.sin(angle) * r, y, Math.cos(angle) * r);
+export function makeTeaBag(): TeaBag {
+  const BAG_TOP = 188; // where the bag's top sits in the model (the tea surface was at 190)
+  const FLOOR = 52; // the bag never goes lower than this (the cup's floor is at 49)
+  const BAG_BOTTOM = 57; // the lowest point of the bag in the model
 
-  const stringMaterial = phong({ color: '#F7F2E8', shininess: 20 });
-
-  // --- inside: the bag and the first part of the string ---
   const inside = new THREE.Group();
-  const bagW = 86;
-  const bagH = 104;
-  const bag = teaBagBody(bagW, bagH, 15);
-  const bagTop = rimY - 34;
-  const bagPos = new THREE.Vector3(Math.sin(angle) * 62, bagTop - bagH / 2, Math.cos(angle) * 62);
-  bag.position.copy(bagPos);
-  bag.rotation.y = -0.18;
-  bag.rotation.z = 0.05;
-  inside.add(bag);
+  const leaves = new THREE.Mesh(decodeModel(teaBagSeeds, 1), phong({ color: '#D9992E', emissive: '#6A4210', shininess: 25, depthTest: false, depthWrite: false }));
+  leaves.renderOrder = 5;
+  leaves.frustumCulled = false;
+  const sack = new THREE.Mesh(decodeModel(teaBagSack, 1), phong({ color: '#F6D79A', emissive: '#6E5530', shininess: 20, specular: '#555555', opacity: 0.82, depthTest: false, depthWrite: false }));
+  sack.renderOrder = 6;
+  sack.frustumCulled = false;
+  inside.add(leaves, sack);
 
-  const top = new THREE.Vector3(bagPos.x, bagTop + 2, bagPos.z);
-  const lip = point(rimRadius - 3, rimY + 3);
-  const insideCurve = new THREE.CatmullRomCurve3([top, top.clone().lerp(lip, 0.5).add(new THREE.Vector3(0, 4, 0)), lip]);
-  inside.add(new THREE.Mesh(new THREE.TubeGeometry(insideCurve, 24, 2.1, 8), stringMaterial));
-
-  // --- outside: over the rim, down the wall, and the tag ---
+  // The string and the tag.
   const outside = new THREE.Group();
-  const pts: THREE.Vector3[] = [lip, point(rimRadius + 1.5, rimY + 6), point(rimRadius + 6, rimY + 1)];
-  const tagTopY = rimY - 50;
-  for (let y = rimY - 8; y >= tagTopY; y -= 14) pts.push(point(outerRadiusAt(y) + 2.5, y));
-  const outsideCurve = new THREE.CatmullRomCurve3(pts);
-  outside.add(new THREE.Mesh(new THREE.TubeGeometry(outsideCurve, 48, 2.1, 8), stringMaterial));
+  const stringGeometry = decodeModel(teaBagString, 1);
+  const stringPos = stringGeometry.getAttribute('position') as THREE.BufferAttribute;
+  const stringStart = Float32Array.from(stringPos.array as Float32Array);
+  const string = new THREE.Mesh(stringGeometry, phong({ color: '#EADFCB', emissive: '#2A2620', shininess: 20 }));
+  const tag = new THREE.Mesh(decodeModel(teaBagTag, 1), phong({ color: '#FBF9F4', emissive: '#2E2C28', shininess: 25, specular: '#666666' }));
+  string.renderOrder = 20;
+  tag.renderOrder = 20;
+  string.frustumCulled = false;
+  outside.add(string, tag);
 
-  const tag = new THREE.Group();
-  const tagW = 46;
-  const tagH = 60;
-  const paper = new THREE.Mesh(new THREE.BoxGeometry(tagW, tagH, 2), phong({ color: '#FBF7EE', shininess: 25, specular: '#666666' }));
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(tagW, 14, 2.4), phong({ color: '#3E9B5F', shininess: 40 }));
-  stripe.position.y = -tagH / 2 + 9;
-  const leaf = new THREE.Mesh(new THREE.CircleGeometry(5, 20), phong({ color: '#3E9B5F' }));
-  leaf.position.set(0, 8, 1.3);
-  leaf.scale.set(0.7, 1.15, 1);
-  tag.add(paper, stripe, leaf);
-  const tagBase = point(outerRadiusAt(tagTopY - tagH / 2) + 4.5, tagTopY - tagH / 2 + 4);
-  tag.position.copy(tagBase);
-  tag.rotation.y = angle; // faces away from the middle of the cup
-  tag.rotation.x = -0.1; // follows the wall as it curves out
-  outside.add(tag);
-
-  return { inside, outside };
+  let lastTop = NaN;
+  const setLevel = (topY: number) => {
+    if (Math.abs(topY - lastTop) < 1) return;
+    lastTop = topY;
+    // Sink the bag with the tea, but not through the floor of the cup.
+    const offset = Math.max(topY - BAG_TOP, FLOOR - BAG_BOTTOM);
+    inside.position.y = offset;
+    // The string stays hooked to the bag: the part near the bag moves with it, the part over the rim stays.
+    for (let k = 0; k < stringPos.count; k++) {
+      const y = stringStart[k * 3 + 1];
+      const w = THREE.MathUtils.clamp((232 - y) / 46, 0, 1);
+      stringPos.setY(k, y + offset * w);
+    }
+    stringPos.needsUpdate = true;
+  };
+  setLevel(BAG_TOP + 2);
+  return { inside, outside, setLevel };
 }
 
 export function disposeGroup(group: THREE.Object3D) {
