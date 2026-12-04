@@ -18,6 +18,7 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader = /* glsl */ `
   uniform vec3 uTint;
+  uniform float uEdge;
   uniform samplerCube uEnv;
   varying vec3 vNormal;
   varying vec3 vView;
@@ -38,6 +39,10 @@ const fragmentShader = /* glsl */ `
     vec3 color = uTint * 0.75 + room * (0.1 + 0.9 * fresnel) + vec3(spec);
     float alpha = 0.1 + 0.6 * fresnel + 0.25 * length(room) * fresnel;
     alpha = clamp(alpha + spec, 0.0, 0.92);
+    // Thick glass shows a thin dark line where you look along its wall (the rim and saucer edge).
+    float line = uEdge * smoothstep(0.8, 0.96, 1.0 - facing);
+    color = mix(color, vec3(0.22), line * 0.8);
+    alpha = mix(alpha, 0.95, line);
     gl_FragColor = vec4(color, alpha);
     #include <colorspace_fragment>
   }
@@ -47,7 +52,7 @@ export function makeGlassMaterial(env: THREE.CubeTexture) {
   return new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
-    uniforms: { uTint: { value: new THREE.Color('#dfe8f3') }, uEnv: { value: env } },
+    uniforms: { uTint: { value: new THREE.Color('#dfe8f3') }, uEdge: { value: 0 }, uEnv: { value: env } },
     transparent: true,
     side: THREE.DoubleSide,
     depthWrite: false,
