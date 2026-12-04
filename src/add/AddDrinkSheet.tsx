@@ -6,7 +6,7 @@ import { demo } from '../demo';
 import { DRINK_CHOICES, DRINKS, DrinkId } from '../drinks';
 import { useWater } from '../store';
 import { theme, weight } from '../theme';
-import { amount as formatAmount, big } from '../units';
+import { amount as formatAmount } from '../units';
 import { CAPACITY, GlassPicker, STEP } from './GlassPicker';
 
 /** Add a drink: drag on the glass to pour how much you had, pick the drink below it, tap Add. */
@@ -49,10 +49,6 @@ export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose:
         {/* The glass takes all the room it can; the drinks sit at the bottom. */}
         <View style={{ flex: 1, marginTop: 20 }}>{visible && <GlassPicker amount={amount} onChange={setAmount} drink={drink} units={water.units} />}</View>
 
-        <Text style={styles.after}>
-          After this: {big(water.units, water.todayMl + amount)} of {formatAmount(water.units, water.goalMl)}
-        </Text>
-
         <View style={styles.drinks}>
           {DRINK_CHOICES.map((id) => {
             const on = id === drink;
@@ -86,7 +82,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: weight.heavy, color: theme.ink },
   subtitle: { fontSize: 15, color: theme.grey, marginTop: 4 },
   close: { fontSize: 15, fontWeight: weight.semibold, color: theme.ink, paddingTop: 4 },
-  after: { fontSize: 15, fontWeight: weight.medium, color: theme.grey, textAlign: 'center', marginTop: 12 },
   drinks: { flexDirection: 'row', gap: 8, marginTop: 16 },
   drink: { flex: 1, height: 64, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 6 },
   dot: { width: 18, height: 18, borderRadius: 9, borderWidth: 2 },
