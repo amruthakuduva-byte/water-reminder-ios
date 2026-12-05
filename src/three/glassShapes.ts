@@ -419,7 +419,7 @@ export const COFFEE_CUP: ModelGlass = {
 /** The clear milk carton bottle: a rounded-square body with a gable top and a cap. */
 export const MILK_CARTON: ModelGlass = {
   cameraY: 1.2,
-  zoom: 1.4,
+  zoom: 1.25,
   lift: 0.12,
   edge: 1,
   frost: 0.9,
