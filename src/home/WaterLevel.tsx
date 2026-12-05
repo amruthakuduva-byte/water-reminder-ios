@@ -1,3 +1,4 @@
+import { Accelerometer } from 'expo-sensors';
 import { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -32,6 +33,12 @@ type Props = {
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const TAU = Math.PI * 2;
 
+/** A deeper shade of a drink colour: the colour pulled toward black. */
+function deeper(hex: string, k: number) {
+  const ch = (i: number) => Math.round(parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) * (1 - k));
+  return `#${[0, 1, 2].map((i) => ch(i).toString(16).padStart(2, '0')).join('')}`;
+}
+
 // Fixed spots for up to four colours, so the blend looks the same every time.
 const SPOTS = [
   [0.2, 0.55],
@@ -49,6 +56,29 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
   // Slow drifting keeps the colours moving, and every new drink stirs them a couple of times round.
   const t = useSharedValue(0);
   const swirl = useSharedValue(0);
+  // Tilt of the phone, about -1 to 1 each way: the colours slide the way you tip it, like liquid.
+  const tiltX = useSharedValue(0);
+  const tiltY = useSharedValue(0);
+  useEffect(() => {
+    let sub: { remove: () => void } | null = null;
+    let alive = true;
+    Accelerometer.isAvailableAsync()
+      .then((ok) => {
+        if (!ok || !alive) return;
+        Accelerometer.setUpdateInterval(32);
+        sub = Accelerometer.addListener(({ x, y }) => {
+          const spring = { damping: 16, stiffness: 60, mass: 1.2 };
+          tiltX.value = withSpring(Math.max(-1, Math.min(1, x * 1.6)), spring);
+          // Held upright, y is about -1; tipping it toward you or away changes it.
+          tiltY.value = withSpring(Math.max(-1, Math.min(1, (y + 0.7) * 1.6)), spring);
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      sub?.remove();
+    };
+  }, [tiltX, tiltY]);
   useEffect(() => {
     t.value = withRepeat(withTiming(TAU, { duration: 18000, easing: Easing.linear }), -1, false);
   }, [t]);
@@ -97,20 +127,20 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
                 <Rect x={0} y={0} width={width} height={waterHeight} fill="url(#fade)" />
               </Mask>
               <LinearGradient id="base" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={main.soft} stopOpacity={0.55} />
-                <Stop offset="1" stopColor={main.soft} stopOpacity={0.85} />
+                <Stop offset="0" stopColor={deeper(main.color, 0.35)} stopOpacity={0.6} />
+                <Stop offset="1" stopColor={deeper(main.color, 0.35)} stopOpacity={0.95} />
               </LinearGradient>
               {mix.slice(0, 4).map((m, i) => (
                 <RadialGradient key={m.drink} id={`blob${i}`} cx="50%" cy="50%" r="50%">
-                  <Stop offset="0" stopColor={DRINKS[m.drink].soft} stopOpacity={0.95} />
-                  <Stop offset="0.55" stopColor={DRINKS[m.drink].soft} stopOpacity={0.6} />
-                  <Stop offset="1" stopColor={DRINKS[m.drink].soft} stopOpacity={0} />
+                  <Stop offset="0" stopColor={deeper(DRINKS[m.drink].color, 0.3)} stopOpacity={0.95} />
+                  <Stop offset="0.55" stopColor={deeper(DRINKS[m.drink].color, 0.3)} stopOpacity={0.7} />
+                  <Stop offset="1" stopColor={deeper(DRINKS[m.drink].color, 0.3)} stopOpacity={0} />
                 </RadialGradient>
               ))}
             </Defs>
             <Rect x={0} y={0} width={width} height={waterHeight} fill="url(#base)" mask="url(#fadeMask)" />
             {mix.slice(0, 4).map((m, i) => (
-              <Blob key={m.drink} index={i} drink={m.drink} share={m.share} width={width} bottomY={bottomY} surface={surface} t={t} swirl={swirl} />
+              <Blob key={m.drink} index={i} drink={m.drink} share={m.share} width={width} bottomY={bottomY} surface={surface} t={t} swirl={swirl} tiltX={tiltX} tiltY={tiltY} />
             ))}
           </Svg>
         </Animated.View>
@@ -148,10 +178,12 @@ type BlobProps = {
   surface: SharedValue<number>;
   t: SharedValue<number>;
   swirl: SharedValue<number>;
+  tiltX: SharedValue<number>;
+  tiltY: SharedValue<number>;
 };
 
 /** One drink's colour: a soft spot that drifts, gets swept round when you stir, and grows in when it first appears. */
-function Blob({ index, drink, share, width, bottomY, surface, t, swirl }: BlobProps) {
+function Blob({ index, drink, share, width, bottomY, surface, t, swirl, tiltX, tiltY }: BlobProps) {
   const grow = useSharedValue(0);
   useEffect(() => {
     grow.value = withTiming(1, { duration: 1400, easing: Easing.out(Easing.cubic) });
@@ -161,8 +193,10 @@ function Blob({ index, drink, share, width, bottomY, surface, t, swirl }: BlobPr
     // Spots are placed in the part of the water you can see.
     const visible = Math.max(bottomY - surface.value + 60, 1);
     const ph = index * 1.9;
-    const x = SPOTS[index][0] * width + Math.cos(t.value + ph) * width * 0.16;
-    const y = SPOTS[index][1] * visible + (Math.sin(t.value + ph * 1.3) * 0.06 + Math.sin(2 * t.value + ph) * 0.03) * visible;
+    // Each colour slides a different amount, so they pull apart and blend as you tip the phone.
+    const k = 0.6 + 0.35 * index;
+    const x = SPOTS[index][0] * width + Math.cos(t.value + ph) * width * 0.16 + tiltX.value * width * 0.45 * k;
+    const y = SPOTS[index][1] * visible + (Math.sin(t.value + ph * 1.3) * 0.06 + Math.sin(2 * t.value + ph) * 0.03 + tiltY.value * 0.18 * k) * visible;
     // Sweep the spot round the middle of the water while it is being stirred.
     const mx = width / 2;
     const my = visible * 0.6;
