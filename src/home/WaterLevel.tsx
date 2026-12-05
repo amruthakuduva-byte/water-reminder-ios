@@ -83,8 +83,8 @@ export function WaterLevel({ width, height, sips, units, goalY, bottomY }: Props
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
         <Defs>
           <LinearGradient id="calm" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#E3E8F5" />
-            <Stop offset="1" stopColor="#E8E3F5" />
+            <Stop offset="0" stopColor="#EEECEF" />
+            <Stop offset="1" stopColor="#EDEBEE" />
           </LinearGradient>
         </Defs>
         <Rect x={0} y={0} width={width} height={height} fill="url(#calm)" />
