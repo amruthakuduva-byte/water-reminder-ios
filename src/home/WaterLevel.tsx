@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -10,9 +10,8 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Defs, G, LinearGradient, Mask, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Mask, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { DRINKS, DrinkId } from '../drinks';
-import { HAS_CHROME, LiquidChrome } from './LiquidChrome';
 import { theme, weight } from '../theme';
 import { amount, ML_PER_OZ, Units } from '../units';
 
@@ -31,58 +30,6 @@ type Props = {
 };
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-
-/** Blend two #rrggbb colours: 0 gives a, 1 gives b. */
-function blend(a: string, b: string, k: number) {
-  const ch = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
-  const out = [0, 1, 2].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * k));
-  return `#${out.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-}
-const WELL = '#0A0A0E';
-
-/** The three ridges take the colours of what you drank: the biggest drink on top, the next one deeper, the third darker still. */
-function ridgeColours(mix: Props['mix']) {
-  const d0 = DRINKS[mix[0]?.drink ?? 'water'];
-  const d1 = mix[1] ? DRINKS[mix[1].drink] : d0;
-  const d2 = mix[2] ? DRINKS[mix[2].drink] : d1;
-  return {
-    top: [d0.soft, d0.color],
-    mid: [blend(d1.color, WELL, 0.2), blend(d1.color, WELL, 0.65)],
-    low: [blend(d2.color, WELL, 0.88), WELL],
-    glow: [blend(d0.soft, '#ffffff', 0.55), d0.soft, d1.color],
-  };
-}
-
-// Each ridge: how far below the surface it starts, how tall its waves are, how many fit across, how fast they move.
-type RidgeSpec = { top: number; amp: number; freq: number; speed: number; phase: number };
-const RIDGES: RidgeSpec[] = [
-  { top: 60, amp: 11, freq: 1.7, speed: 1, phase: 0 },
-  { top: 125, amp: 15, freq: 1.3, speed: -1, phase: 2 },
-  { top: 200, amp: 19, freq: 1.0, speed: 1, phase: 4 },
-];
-
-/** A wavy band of colour that slowly rolls sideways. The glow is a light line along its top edge. */
-function Ridge({ t, width, height, spec, fill, glow }: { t: SharedValue<number>; width: number; height: number; spec: RidgeSpec; fill: string; glow?: string }) {
-  const edge = (time: number) => {
-    'worklet';
-    let d = '';
-    for (let x = 0; x <= width + 10; x += 10) {
-      const k = (x / width) * TAU * spec.freq;
-      const y = spec.top + spec.amp * Math.sin(k + time * spec.speed + spec.phase) + spec.amp * 0.45 * Math.sin(k * 1.9 - time * 2 * spec.speed + spec.phase * 2);
-      d += `${x === 0 ? 'M' : 'L'}${x} ${y.toFixed(1)} `;
-    }
-    return d;
-  };
-  const body = useAnimatedProps(() => ({ d: `${edge(t.value)}L${width + 10} ${height} L0 ${height} Z` }));
-  const line = useAnimatedProps(() => ({ d: edge(t.value) }));
-  return (
-    <>
-      <AnimatedPath animatedProps={body} fill={fill} />
-      {glow ? <AnimatedPath animatedProps={line} fill="none" stroke={glow} strokeWidth={2.5} strokeOpacity={0.55} /> : null}
-    </>
-  );
-}
 const TAU = Math.PI * 2;
 
 // Fixed spots for up to four colours, so the blend looks the same every time.
@@ -94,7 +41,6 @@ const SPOTS = [
 ];
 
 export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY, bottomY }: Props) {
-  const pal = useMemo(() => ridgeColours(mix), [mix]);
   const span = Math.max(bottomY - goalY, 1);
   const surface = useSharedValue(bottomY - progress * span);
   useEffect(() => {
@@ -119,32 +65,7 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
   const waterHeight = height - goalY + 60;
   const waterStyle = useAnimatedStyle(() => ({ transform: [{ translateY: surface.value - 60 }] }));
 
-  // The nine colours of the water: the biggest drink gives the bright and light ones, the others the deeper ones.
-  const chromeColours = useMemo(() => {
-    const d0 = DRINKS[mix[0]?.drink ?? 'water'];
-    const d1 = mix[1] ? DRINKS[mix[1].drink] : d0;
-    const d2 = mix[2] ? DRINKS[mix[2].drink] : d1;
-    return [
-      d0.color,
-      d0.soft,
-      blend(d1.color, WELL, 0.78),
-      blend(d1.color, WELL, 0.45),
-      blend(d2.color, WELL, 0.82),
-      blend(d0.color, d0.soft, 0.4),
-      blend(d2.color, WELL, 0.8),
-      blend(d1.color, d1.soft, 0.3),
-      blend(d0.soft, d1.soft, 0.5),
-    ];
-  }, [mix]);
-
-  // A little film grain over the water.
-  const grain = useMemo(() => {
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    return Array.from({ length: 220 }, () => [rnd() * width, rnd() * waterHeight, 0.6 + rnd() * 0.7, rnd() > 0.5] as const);
-  }, [width, waterHeight]);
-  // Marks that sit under the water are drawn light so you can still read them.
-  const surfaceNow = bottomY - progress * span;
+  const main = DRINKS[mix[0]?.drink ?? 'water'];
   // Marks on the right: 0.5 L, 1 L, ... (or every 16 oz).
   const step = units === 'metric' ? 500 : 16 * ML_PER_OZ;
   const markCount = Math.max(Math.floor((goalMl - step * 0.4) / step), 0);
@@ -162,46 +83,34 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
         <Rect x={0} y={0} width={width} height={height} fill="url(#calm)" />
       </Svg>
 
-      {progress > 0 && HAS_CHROME && <LiquidChrome width={width} height={height} surface={surface} stir={swirl} colours={chromeColours} />}
-      {progress > 0 && !HAS_CHROME && (
+      {progress > 0 && (
         <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width, height: waterHeight }, waterStyle]}>
           <Svg width={width} height={waterHeight}>
             <Defs>
-              {/* Three ridges, light violet on top, deep indigo, then near black. */}
-              <LinearGradient id="ridge1" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={pal.top[0]} />
-                <Stop offset="1" stopColor={pal.top[1]} />
+              {/* Fades the water in softly at the top. */}
+              <LinearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#fff" stopOpacity={0} />
+                <Stop offset={String(Math.min(160 / waterHeight, 0.5))} stopColor="#fff" stopOpacity={1} />
+                <Stop offset="1" stopColor="#fff" stopOpacity={1} />
               </LinearGradient>
-              <LinearGradient id="ridge2" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={pal.mid[0]} />
-                <Stop offset="1" stopColor={pal.mid[1]} />
-              </LinearGradient>
-              <LinearGradient id="ridge3" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={pal.low[0]} />
-                <Stop offset="1" stopColor={pal.low[1]} />
+              <Mask id="fadeMask" x="0" y="0" width={width} height={waterHeight} maskUnits="userSpaceOnUse">
+                <Rect x={0} y={0} width={width} height={waterHeight} fill="url(#fade)" />
+              </Mask>
+              <LinearGradient id="base" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={main.soft} stopOpacity={0.55} />
+                <Stop offset="1" stopColor={main.soft} stopOpacity={0.85} />
               </LinearGradient>
               {mix.slice(0, 4).map((m, i) => (
                 <RadialGradient key={m.drink} id={`blob${i}`} cx="50%" cy="50%" r="50%">
-                  <Stop offset="0" stopColor={DRINKS[m.drink].color} stopOpacity={0.75} />
-                  <Stop offset="0.55" stopColor={DRINKS[m.drink].color} stopOpacity={0.35} />
-                  <Stop offset="1" stopColor={DRINKS[m.drink].color} stopOpacity={0} />
+                  <Stop offset="0" stopColor={DRINKS[m.drink].soft} stopOpacity={0.95} />
+                  <Stop offset="0.55" stopColor={DRINKS[m.drink].soft} stopOpacity={0.6} />
+                  <Stop offset="1" stopColor={DRINKS[m.drink].soft} stopOpacity={0} />
                 </RadialGradient>
               ))}
-              {/* The drink colours only show inside the water. */}
-              <Mask id="body" x="0" y="0" width={width} height={waterHeight} maskUnits="userSpaceOnUse">
-                <Ridge t={t} width={width} height={waterHeight} spec={RIDGES[0]} fill="#fff" />
-              </Mask>
             </Defs>
-            <Ridge t={t} width={width} height={waterHeight} spec={RIDGES[0]} fill="url(#ridge1)" glow={pal.glow[0]} />
-            <G mask="url(#body)">
-              {mix.slice(0, 4).map((m, i) => (
-                <Blob key={m.drink} index={i} drink={m.drink} share={m.share} width={width} bottomY={bottomY} surface={surface} t={t} swirl={swirl} />
-              ))}
-            </G>
-            <Ridge t={t} width={width} height={waterHeight} spec={RIDGES[1]} fill="url(#ridge2)" glow={pal.glow[1]} />
-            <Ridge t={t} width={width} height={waterHeight} spec={RIDGES[2]} fill="url(#ridge3)" glow={pal.glow[2]} />
-            {grain.map((g, i) => (
-              <Circle key={i} cx={g[0]} cy={g[1]} r={g[2]} fill={g[3] ? '#fff' : '#000'} opacity={g[3] ? 0.07 : 0.1} />
+            <Rect x={0} y={0} width={width} height={waterHeight} fill="url(#base)" mask="url(#fadeMask)" />
+            {mix.slice(0, 4).map((m, i) => (
+              <Blob key={m.drink} index={i} drink={m.drink} share={m.share} width={width} bottomY={bottomY} surface={surface} t={t} swirl={swirl} />
             ))}
           </Svg>
         </Animated.View>
@@ -212,8 +121,8 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
         const y = bottomY - (ml / goalMl) * span;
         return (
           <View key={i} style={[styles.mark, { top: y - 9, right: 16 }]}>
-            <Text style={[styles.markText, y > surfaceNow + 4 && styles.markTextLight]}>{amount(units, Math.round(ml))}</Text>
-            <View style={[styles.markLine, y > surfaceNow + 4 && styles.markLineLight]} />
+            <Text style={styles.markText}>{amount(units, Math.round(ml))}</Text>
+            <View style={styles.markLine} />
           </View>
         );
       })}
@@ -266,14 +175,12 @@ function Blob({ index, drink, share, width, bottomY, surface, t, swirl }: BlobPr
       r: radius * (0.2 + 0.8 * grow.value),
     };
   });
-  return <AnimatedCircle animatedProps={animatedProps} fill={`url(#blob${index})`} />;
+  return <AnimatedCircle animatedProps={animatedProps} fill={`url(#blob${index})`} mask="url(#fadeMask)" />;
 }
 
 const styles = StyleSheet.create({
   mark: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 6, height: 18 },
   markText: { fontSize: 12, fontWeight: weight.medium, color: '#404554' },
-  markTextLight: { color: 'rgba(255,255,255,0.85)' },
-  markLineLight: { backgroundColor: 'rgba(255,255,255,0.45)' },
   markLine: { width: 18, height: 1.5, backgroundColor: 'rgba(89,99,120,0.5)' },
   goalText: { fontSize: 12, fontWeight: weight.bold, color: theme.accent },
   goalLine: { flexDirection: 'row', gap: 4, width: 60 },
