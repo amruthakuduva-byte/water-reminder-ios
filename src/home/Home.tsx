@@ -37,7 +37,7 @@ export function Home() {
         width={width}
         height={sheetTop + 40}
         progress={water.progress}
-        mix={water.todayMix}
+        sips={water.todaySips}
         goalMl={water.goalMl}
         units={water.units}
         goalY={insets.top + 140}
