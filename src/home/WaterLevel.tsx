@@ -1,5 +1,5 @@
 import { Accelerometer } from 'expo-sensors';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -30,16 +30,73 @@ type Props = {
 const TAU = Math.PI * 2;
 // Each drink keeps its own place on the screen.
 const SLOTS: DrinkId[] = ['water', 'coffee', 'tea', 'juice', 'milk', 'sparkling', 'smoothie'];
-// Where each one floats: [across, down], each 0 to 1. Spread out so the names don't land on each other.
+// Roughly where each one likes to float to start with: [across, down], each 0 to 1.
 const SPOT: [number, number][] = [
   [0.0, 0.35], // water
-  [1.0, 0.62], // coffee
+  [1.0, 0.7], // coffee
   [0.05, 1.0], // tea
   [1.0, 0.0], // juice
   [0.5, 0.55], // milk
   [0.45, 0.0], // sparkling
   [0.55, 1.0], // smoothie
 ];
+
+type Placed = { drink: DrinkId; ml: number; slot: number; r: number; x: number; y: number };
+
+/**
+ * Lay the blobs out so none of them sit on top of another and all of them fit in the box:
+ * start from each one's favourite spot, push overlapping pairs apart, and shrink them all a little if it still doesn't fit.
+ */
+function layOut(items: { drink: DrinkId; ml: number; slot: number }[], boxW: number, boxH: number): Placed[] {
+  const maxR = Math.max(Math.min(78, boxH / 2 - 2), 24);
+  const want = items.map((it) => Math.min(30 + 46 * Math.sqrt(Math.min(it.ml, 700) / 700), maxR));
+  let scale = 1;
+  let out: Placed[] = [];
+  for (let attempt = 0; attempt < 14; attempt++) {
+    const r = want.map((w) => Math.max(w * scale, 22));
+    const pos = items.map((it, i) => ({
+      x: r[i] + (boxW - 2 * r[i]) * SPOT[it.slot][0],
+      y: r[i] + (boxH - 2 * r[i]) * SPOT[it.slot][1],
+    }));
+    for (let iter = 0; iter < 240; iter++) {
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          let dx = pos[j].x - pos[i].x;
+          let dy = pos[j].y - pos[i].y;
+          let d = Math.hypot(dx, dy);
+          const min = (r[i] + r[j]) * 0.92 + 4;
+          if (d < min) {
+            if (d < 0.01) {
+              dx = 1;
+              dy = 0.3 * (j - i);
+              d = Math.hypot(dx, dy);
+            }
+            const push = (min - d) / 2;
+            pos[i].x -= (dx / d) * push;
+            pos[i].y -= (dy / d) * push;
+            pos[j].x += (dx / d) * push;
+            pos[j].y += (dy / d) * push;
+          }
+        }
+      }
+      for (let i = 0; i < items.length; i++) {
+        pos[i].x = Math.max(r[i], Math.min(boxW - r[i], pos[i].x));
+        pos[i].y = Math.max(r[i], Math.min(boxH - r[i], pos[i].y));
+      }
+    }
+    let worst = 0;
+    for (let i = 0; i < items.length; i++) {
+      for (let j = i + 1; j < items.length; j++) {
+        const min = (r[i] + r[j]) * 0.92 + 4;
+        worst = Math.max(worst, min - Math.hypot(pos[j].x - pos[i].x, pos[j].y - pos[i].y));
+      }
+    }
+    out = items.map((it, i) => ({ ...it, r: r[i], x: pos[i].x, y: pos[i].y }));
+    if (worst < 2) break;
+    scale *= 0.92;
+  }
+  return out;
+}
 
 export function WaterLevel({ width, height, sips, units, goalY, bottomY }: Props) {
   // Slow drifting keeps the blobs gently moving.
@@ -75,7 +132,13 @@ export function WaterLevel({ width, height, sips, units, goalY, bottomY }: Props
   // One blob per kind of drink, as big as the total you had of it today.
   const totals = new Map<DrinkId, number>();
   for (const sip of sips) totals.set(sip.drink, (totals.get(sip.drink) ?? 0) + sip.ml);
-  const blobs = SLOTS.filter((d) => totals.has(d)).map((d) => ({ drink: d, ml: totals.get(d)!, slot: SLOTS.indexOf(d) }));
+  const items = SLOTS.filter((d) => totals.has(d)).map((d) => ({ drink: d, ml: totals.get(d)!, slot: SLOTS.indexOf(d) }));
+  // The box for the blobs: below the numbers, above the white sheet and the + button.
+  const zoneTop = goalY + 95;
+  const zoneH = Math.max(bottomY - 34 - zoneTop, 60);
+  const key = items.map((it) => `${it.drink}${Math.round(it.ml / 5)}`).join('|');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const blobs = useMemo(() => layOut(items, width, zoneH), [key, width, zoneH]);
 
   return (
     <View style={{ width, height, overflow: 'hidden' }} pointerEvents="none">
@@ -91,7 +154,7 @@ export function WaterLevel({ width, height, sips, units, goalY, bottomY }: Props
       </Svg>
 
       {blobs.map((b) => (
-        <SipBlob key={b.drink} drink={b.drink} ml={b.ml} slot={b.slot} units={units} width={width} goalY={goalY} bottomY={bottomY} t={t} tiltX={tiltX} tiltY={tiltY} />
+        <SipBlob key={b.drink} drink={b.drink} ml={b.ml} slot={b.slot} r={b.r} cx={b.x} cy={zoneTop + b.y} units={units} t={t} tiltX={tiltX} tiltY={tiltY} />
       ))}
     </View>
   );
@@ -101,24 +164,20 @@ export function WaterLevel({ width, height, sips, units, goalY, bottomY }: Props
 type BlobProps = {
   drink: DrinkId;
   ml: number; // total for today
-  slot: number; // which place in the pattern this blob takes
+  slot: number;
+  r: number; // radius
+  cx: number; // where its middle goes
+  cy: number;
   units: Units;
-  width: number;
-  goalY: number;
-  bottomY: number;
   t: SharedValue<number>;
   tiltX: SharedValue<number>;
   tiltY: SharedValue<number>;
 };
 
-
-/** One kind of drink: a soft round blob with its name and amount. It grows in when it appears and drifts slowly. */
-function SipBlob({ drink: drinkId, ml, slot, units, width, goalY, bottomY, t, tiltX, tiltY }: BlobProps) {
+/** One kind of drink: a soft round blob with its name and amount. It grows in when it appears and drifts a little. */
+function SipBlob({ drink: drinkId, ml, slot, r, cx, cy, units, t, tiltX, tiltY }: BlobProps) {
   const drink = DRINKS[drinkId];
-  // Bigger drinks make bigger blobs.
-  const r = 40 + 62 * Math.sqrt(Math.min(ml, 700) / 700);
   const size = r * 2;
-  const [xFrac, yFrac] = SPOT[slot];
   const ph = slot * 1.7;
   const k = 0.6 + 0.3 * (slot % 3);
 
@@ -127,18 +186,20 @@ function SipBlob({ drink: drinkId, ml, slot, units, width, goalY, bottomY, t, ti
     grow.value = withSpring(1, { damping: 12, stiffness: 70 });
   }, [grow]);
 
+  // When the layout changes (a new drink, or the sheet is pulled down), the blob glides to its new place.
+  const px = useSharedValue(cx);
+  const py = useSharedValue(cy);
+  useEffect(() => {
+    px.value = withSpring(cx, { damping: 18, stiffness: 90 });
+    py.value = withSpring(cy, { damping: 18, stiffness: 90 });
+  }, [cx, cy, px, py]);
+
   const style = useAnimatedStyle(() => {
-    // Blobs float in the open space between the numbers and the white sheet.
-    const top = goalY + 100;
-    const room = Math.max(bottomY - size * 0.45 - top, 0);
-    const x = (width - size) * xFrac + Math.cos(t.value + ph) * 10 + tiltX.value * 42 * k;
-    const y = top + yFrac * room + Math.sin(t.value + ph * 1.3) * 8 + tiltY.value * 18 * k;
+    // Only a small drift, so the blobs never run into each other.
+    const x = px.value - r + Math.cos(t.value + ph) * 4 + tiltX.value * 12 * k;
+    const y = py.value - r + Math.sin(t.value + ph * 1.3) * 4 + tiltY.value * 7 * k;
     return {
-      transform: [
-        { translateX: Math.max(-size * 0.25, Math.min(width - size * 0.75, x)) },
-        { translateY: y },
-        { scale: 0.15 + 0.85 * grow.value },
-      ],
+      transform: [{ translateX: x }, { translateY: y }, { scale: 0.15 + 0.85 * grow.value }],
       opacity: Math.min(grow.value * 1.5, 1),
     };
   });
