@@ -109,7 +109,7 @@ export type TeaBag = { inside: THREE.Group; outside: THREE.Group; setLevel: (top
  * When there is little tea the bag rests on the bottom of the cup and its top shows above the tea.
  */
 export function makeTeaBag(): TeaBag {
-  const SIZE = 0.75; // the bag is a little smaller than in the model, so it fits under the surface in most of the cup
+  const SIZE = 0.62; // the bag is smaller than in the model, so it can hang fully under the surface in most of the cup
   const FLOOR = 52; // the bag never goes lower than this (the cup's floor is at 49)
 
   const sackGeometry = decodeModel(teaBagSack, 1);
@@ -164,7 +164,7 @@ export function makeTeaBag(): TeaBag {
     if (Math.abs(topY - lastTop) < 1) return;
     lastTop = topY;
     // Hang the bag with its top a touch under the surface, but resting on the floor when there is little tea.
-    const top = Math.max(topY - 2, FLOOR + bagHeight);
+    const top = Math.max(topY - 7, FLOOR + bagHeight);
     inside.position.set(pivot.x - pivot.x * SIZE, top - pivot.y * SIZE, pivot.z - pivot.z * SIZE);
     // The string goes from the knot in the bag to the tag, pulled fairly straight with just a small sag.
     const a = new THREE.Vector3(
@@ -173,15 +173,18 @@ export function makeTeaBag(): TeaBag {
       pivot.z + (knot.z - pivot.z) * SIZE,
     );
     const b = tagEnd;
-    const sag = new THREE.Vector3(0, -Math.min(8, a.distanceTo(b) * 0.04), 0);
-    const curve = new THREE.CatmullRomCurve3([
-      a,
-      a.clone().lerp(b, 0.34).add(sag),
-      a.clone().lerp(b, 0.68).add(sag.clone().multiplyScalar(0.8)),
-      b,
-    ]);
+    // A slack string with a soft curve: it leaves the tea nearly straight up, bows out and droops a little in the
+    // middle, then lifts into the tag.
+    const ab = b.clone().sub(a);
+    const side = new THREE.Vector3(-ab.z, 0, ab.x).normalize(); // sideways, so the curve isn't flat
+    const at = (t: number, up: number, out: number) => a.clone().addScaledVector(ab, t).add(new THREE.Vector3(0, up, 0)).addScaledVector(side, out);
+    const curve = new THREE.CatmullRomCurve3(
+      [a, at(0.1, 22, 4), at(0.3, 20, 14), at(0.52, -2, 18), at(0.74, -4, 10), at(0.9, 6, 3), b],
+      false,
+      'centripetal',
+    );
     string.geometry.dispose();
-    string.geometry = new THREE.TubeGeometry(curve, 40, 2.1, 8, false);
+    string.geometry = new THREE.TubeGeometry(curve, 64, 2.1, 8, false);
   };
   setLevel(190);
   return { inside, outside, setLevel };
