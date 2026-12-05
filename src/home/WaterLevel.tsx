@@ -15,7 +15,7 @@ type Props = {
   height: number;
   sips: Sip[]; // today's drinks, newest first
   units: Units;
-  goalY: number; // top of the numbers
+  zoneTop: number; // where the bubbles' space starts
   bottomY: number; // where the white sheet starts
 };
 
@@ -23,14 +23,16 @@ type Props = {
 const SLOTS: DrinkId[] = ['water', 'coffee', 'tea', 'juice', 'milk', 'sparkling', 'smoothie'];
 const N = SLOTS.length;
 const STRIDE = 5; // per bubble: x, y, vx, vy, radius
-const MAX_R = 80; // the biggest a bubble is ever drawn
+const MAX_R = 110; // the biggest a bubble is ever drawn
 const GRAVITY = 1500; // pixels per second per second
-const HIT = 0.88; // bubbles are soft at the edges, so they touch a little inside their glow
+const HIT = 0.86; // bubbles are soft at the edges, so they touch a little inside their glow
 
-export function WaterLevel({ width, height, sips, units, goalY, bottomY }: Props) {
-  // The box the bubbles live in: below the numbers, above the white sheet and the + button.
-  const zoneTop = goalY + 95;
-  const zoneH = Math.max(bottomY - 34 - zoneTop, 60);
+export function WaterLevel({ width, height, sips, units, zoneTop, bottomY }: Props) {
+  // The box the bubbles live in: above the white sheet and the + button.
+  const zoneH = Math.max(bottomY - 30 - zoneTop, 60);
+  // The bubbles gather in a cluster a bit narrower than the screen, so they stack up instead of lining up in a row.
+  const clusterW = width * 0.76;
+  const offsetX = (width - clusterW) / 2;
 
   const bodies = useSharedValue<number[]>(new Array(N * STRIDE).fill(0));
   const targets = useSharedValue<number[]>(new Array(N).fill(0)); // the radius each bubble is growing toward
@@ -61,23 +63,23 @@ export function WaterLevel({ width, height, sips, units, goalY, bottomY }: Props
     };
   }, [gx, gy]);
 
-  // One bubble per kind of drink. Sizes: together they fill about 40% of the box, bigger drinks bigger.
+  // One bubble per kind of drink. Sizes: together they fill about 60% of the box, bigger drinks bigger.
   const totals = new Map<DrinkId, number>();
   for (const sip of sips) totals.set(sip.drink, (totals.get(sip.drink) ?? 0) + sip.ml);
   const present = SLOTS.filter((d) => totals.has(d));
   const key = present.map((d) => `${d}${Math.round(totals.get(d)! / 5)}`).join('|');
   useEffect(() => {
-    boxW.value = width;
+    boxW.value = clusterW;
     boxH.value = zoneH;
     const mls = SLOTS.map((d) => totals.get(d) ?? 0);
     const sumSqrt = mls.reduce((a, ml) => a + Math.sqrt(ml), 0);
     const maxR = Math.min(MAX_R, zoneH / 2 - 4);
-    // r = k * sqrt(ml) gives area proportional to the amount. k is chosen so the bubbles fill ~40% of the box.
-    const fill = 0.4 * width * zoneH;
+    // r = k * sqrt(ml) gives area proportional to the amount. k is chosen so the bubbles fill ~60% of the box.
+    const fill = 0.6 * clusterW * zoneH;
     const k = sumSqrt > 0 ? Math.sqrt(fill / Math.PI) / Math.sqrt(mls.reduce((a, ml) => a + ml, 0)) : 0;
-    targets.value = mls.map((ml) => (ml > 0 ? Math.max(Math.min(k * Math.sqrt(ml), maxR), Math.min(34, maxR)) : 0));
+    targets.value = mls.map((ml) => (ml > 0 ? Math.max(Math.min(k * Math.sqrt(ml), maxR), Math.min(36, maxR)) : 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, width, zoneH]);
+  }, [key, clusterW, zoneH]);
 
   // The physics, once per frame: gravity, walls, and bubbles pushing each other apart.
   useFrameCallback((frame) => {
@@ -94,8 +96,8 @@ export function WaterLevel({ width, height, sips, units, goalY, bottomY }: Props
     for (let i = 0; i < N; i++) {
       const o = i * STRIDE;
       if (tg[i] > 0 && b[o + 4] < 0.5) {
-        b[o] = W * (0.2 + 0.6 * Math.random());
-        b[o + 1] = 10;
+        b[o] = W * (0.35 + 0.3 * Math.random());
+        b[o + 1] = 10 + i * 12;
         b[o + 2] = 0;
         b[o + 3] = 0;
         b[o + 4] = 1;
@@ -110,7 +112,8 @@ export function WaterLevel({ width, height, sips, units, goalY, bottomY }: Props
         const r = b[o + 4];
         if (r <= 0) continue;
         const cr = r * HIT;
-        b[o + 2] += gx.value * GRAVITY * h;
+        // A gentle pull toward the middle, so they gather into one cluster.
+        b[o + 2] += (gx.value * GRAVITY + ((W / 2 - b[o]) / W) * GRAVITY * 0.5) * h;
         b[o + 3] += gy.value * GRAVITY * h;
         b[o + 2] *= 0.996;
         b[o + 3] *= 0.996;
@@ -148,8 +151,18 @@ export function WaterLevel({ width, height, sips, units, goalY, bottomY }: Props
             dy = 0;
             d = 1;
           }
-          const nx = dx / d;
-          const ny = dy / d;
+          let nx = dx / d;
+          let ny = dy / d;
+          // Two bubbles side by side on the floor would only ever squeeze each other sideways. A small, steady
+          // tilt of the push (different for each pair) lets one climb on top of the other, like real bubbles.
+          if (Math.abs(ny) < 0.35) {
+            const a = (((i * 31 + j * 17) % 7) - 3) * 0.12;
+            const ca = Math.cos(a);
+            const sa = Math.sin(a);
+            const rx = nx * ca - ny * sa;
+            ny = nx * sa + ny * ca;
+            nx = rx;
+          }
           const mi = b[oi + 4] * b[oi + 4];
           const mj = b[oj + 4] * b[oj + 4];
           const over = min - d;
@@ -185,7 +198,7 @@ export function WaterLevel({ width, height, sips, units, goalY, bottomY }: Props
       </Svg>
 
       {present.map((d) => (
-        <Bubble key={d} drink={d} ml={totals.get(d)!} slot={SLOTS.indexOf(d)} units={units} bodies={bodies} top={zoneTop} />
+        <Bubble key={d} drink={d} ml={totals.get(d)!} slot={SLOTS.indexOf(d)} units={units} bodies={bodies} top={zoneTop} left={offsetX} />
       ))}
     </View>
   );
@@ -198,14 +211,15 @@ type BubbleProps = {
   units: Units;
   bodies: SharedValue<number[]>;
   top: number; // where the box starts on the screen
+  left: number;
 };
 
 /** One kind of drink: a soft round gradient with its name and amount. Its place and size come from the physics. */
-function Bubble({ drink: drinkId, ml, slot, units, bodies, top }: BubbleProps) {
+function Bubble({ drink: drinkId, ml, slot, units, bodies, top, left }: BubbleProps) {
   const drink = DRINKS[drinkId];
   const place = useAnimatedStyle(() => {
     const o = slot * STRIDE;
-    return { transform: [{ translateX: bodies.value[o] }, { translateY: top + bodies.value[o + 1] }] };
+    return { transform: [{ translateX: left + bodies.value[o] }, { translateY: top + bodies.value[o + 1] }] };
   });
   const disc = useAnimatedStyle(() => ({ transform: [{ scale: Math.max(bodies.value[slot * STRIDE + 4], 0.01) / MAX_R }] }));
   const label = useAnimatedStyle(() => ({ opacity: Math.max(0, Math.min(1, (bodies.value[slot * STRIDE + 4] - 20) / 14)) }));
@@ -217,8 +231,8 @@ function Bubble({ drink: drinkId, ml, slot, units, bodies, top }: BubbleProps) {
         <Svg width={MAX_R * 2} height={MAX_R * 2}>
           <Defs>
             <RadialGradient id={id} cx="50%" cy="50%" r="50%">
-              <Stop offset="0" stopColor={drink.color} stopOpacity={0.85} />
-              <Stop offset="0.45" stopColor={drink.color} stopOpacity={0.65} />
+              <Stop offset="0" stopColor={drink.color} stopOpacity={0.92} />
+              <Stop offset="0.55" stopColor={drink.color} stopOpacity={0.78} />
               <Stop offset="1" stopColor={drink.color} stopOpacity={0} />
             </RadialGradient>
           </Defs>

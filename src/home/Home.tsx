@@ -20,7 +20,7 @@ export function Home() {
   const [showSettings, setShowSettings] = useState(demo.sheet === 'settings');
   const [showAdd, setShowAdd] = useState(demo.sheet === 'add');
 
-  const sheetTop = Math.max(height * 0.55, insets.top + 380);
+  const sheetTop = Math.max(height * 0.6, insets.top + 400);
   // The white sheet can be pulled down to the bottom, so the blobs get the whole screen.
   const collapsedTop = height - insets.bottom - 44;
   const travel = collapsedTop - sheetTop;
@@ -71,7 +71,7 @@ export function Home() {
         height={height}
         sips={water.todaySips}
         units={water.units}
-        goalY={insets.top + 140}
+        zoneTop={insets.top + 200}
         bottomY={collapsed ? collapsedTop : sheetTop}
       />
 
