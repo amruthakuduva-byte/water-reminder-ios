@@ -13,7 +13,7 @@ import Animated, {
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { DRINKS, DrinkId, Sip } from '../drinks';
 import { theme, weight } from '../theme';
-import { amount, ML_PER_OZ, Units } from '../units';
+import { amount, Units } from '../units';
 
 // The top of the home screen: every drink you had today is a soft, glowing blob floating in the water area.
 // The more you drink, the higher the water area reaches toward your goal. Tilt the phone and the blobs drift.
@@ -21,9 +21,7 @@ import { amount, ML_PER_OZ, Units } from '../units';
 type Props = {
   width: number;
   height: number;
-  progress: number; // 0...1
   sips: Sip[]; // today's drinks, newest first
-  goalMl: number;
   units: Units;
   goalY: number; // where the goal line sits
   bottomY: number; // where "empty" sits (just above the white sheet)
@@ -43,9 +41,7 @@ const SPOT: [number, number][] = [
   [0.55, 1.0], // smoothie
 ];
 
-export function WaterLevel({ width, height, progress, sips, goalMl, units, goalY, bottomY }: Props) {
-  const span = Math.max(bottomY - goalY, 1);
-
+export function WaterLevel({ width, height, sips, units, goalY, bottomY }: Props) {
   // Slow drifting keeps the blobs gently moving.
   const t = useSharedValue(0);
   useEffect(() => {
@@ -76,10 +72,6 @@ export function WaterLevel({ width, height, progress, sips, goalMl, units, goalY
     };
   }, [tiltX, tiltY]);
 
-  // Marks on the right: 0.5 L, 1 L, ... (or every 16 oz).
-  const step = units === 'metric' ? 500 : 16 * ML_PER_OZ;
-  const markCount = Math.max(Math.floor((goalMl - step * 0.4) / step), 0);
-
   // One blob per kind of drink, as big as the total you had of it today.
   const totals = new Map<DrinkId, number>();
   for (const sip of sips) totals.set(sip.drink, (totals.get(sip.drink) ?? 0) + sip.ml);
@@ -101,26 +93,6 @@ export function WaterLevel({ width, height, progress, sips, goalMl, units, goalY
       {blobs.map((b) => (
         <SipBlob key={b.drink} drink={b.drink} ml={b.ml} slot={b.slot} units={units} width={width} goalY={goalY} bottomY={bottomY} t={t} tiltX={tiltX} tiltY={tiltY} />
       ))}
-
-      {Array.from({ length: markCount }, (_, i) => {
-        const ml = (i + 1) * step;
-        const y = bottomY - (ml / goalMl) * span;
-        return (
-          <View key={i} style={[styles.mark, { top: y - 9, right: 16 }]}>
-            <Text style={styles.markText}>{amount(units, Math.round(ml))}</Text>
-            <View style={styles.markLine} />
-          </View>
-        );
-      })}
-
-      <View style={[styles.mark, { top: goalY - 9, right: 16 }]}>
-        <Text style={styles.goalText}>Goal {amount(units, goalMl)}</Text>
-        <View style={styles.goalLine}>
-          {Array.from({ length: 8 }, (_, i) => (
-            <View key={i} style={styles.dash} />
-          ))}
-        </View>
-      </View>
     </View>
   );
 }
@@ -163,7 +135,7 @@ function SipBlob({ drink: drinkId, ml, slot, units, width, goalY, bottomY, t, ti
     const y = top + yFrac * room + Math.sin(t.value + ph * 1.3) * 8 + tiltY.value * 18 * k;
     return {
       transform: [
-        { translateX: Math.max(-size * 0.25, Math.min(width - size - 40, x)) },
+        { translateX: Math.max(-size * 0.25, Math.min(width - size * 0.75, x)) },
         { translateY: y },
         { scale: 0.15 + 0.85 * grow.value },
       ],
@@ -195,10 +167,4 @@ function SipBlob({ drink: drinkId, ml, slot, units, width, goalY, bottomY, t, ti
 const styles = StyleSheet.create({
   blobName: { fontSize: 15, fontWeight: weight.heavy, color: theme.ink },
   blobLabel: { fontSize: 11, fontWeight: weight.medium, color: 'rgba(20,20,25,0.65)', marginTop: 1 },
-  mark: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 6, height: 18 },
-  markText: { fontSize: 12, fontWeight: weight.medium, color: '#404554' },
-  markLine: { width: 18, height: 1.5, backgroundColor: 'rgba(89,99,120,0.5)' },
-  goalText: { fontSize: 12, fontWeight: weight.bold, color: theme.accent },
-  goalLine: { flexDirection: 'row', gap: 4, width: 60 },
-  dash: { width: 4, height: 2, backgroundColor: theme.accent, opacity: 0.7 },
 });

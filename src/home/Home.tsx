@@ -36,9 +36,7 @@ export function Home() {
       <WaterLevel
         width={width}
         height={sheetTop + 40}
-        progress={water.progress}
         sips={water.todaySips}
-        goalMl={water.goalMl}
         units={water.units}
         goalY={insets.top + 140}
         bottomY={sheetTop}
