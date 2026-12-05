@@ -32,6 +32,27 @@ type Props = {
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
+/** Blend two #rrggbb colours: 0 gives a, 1 gives b. */
+function blend(a: string, b: string, k: number) {
+  const ch = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
+  const out = [0, 1, 2].map((i) => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * k));
+  return `#${out.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+const WELL = '#0A0A0E';
+
+/** The three ridges take the colours of what you drank: the biggest drink on top, the next one deeper, the third darker still. */
+function ridgeColours(mix: Props['mix']) {
+  const d0 = DRINKS[mix[0]?.drink ?? 'water'];
+  const d1 = mix[1] ? DRINKS[mix[1].drink] : d0;
+  const d2 = mix[2] ? DRINKS[mix[2].drink] : d1;
+  return {
+    top: [d0.soft, d0.color],
+    mid: [blend(d1.color, WELL, 0.2), blend(d1.color, WELL, 0.65)],
+    low: [blend(d2.color, WELL, 0.88), WELL],
+    glow: [blend(d0.soft, '#ffffff', 0.55), d0.soft, d1.color],
+  };
+}
+
 // Each ridge: how far below the surface it starts, how tall its waves are, how many fit across, how fast they move.
 type RidgeSpec = { top: number; amp: number; freq: number; speed: number; phase: number };
 const RIDGES: RidgeSpec[] = [
@@ -72,6 +93,7 @@ const SPOTS = [
 ];
 
 export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY, bottomY }: Props) {
+  const pal = useMemo(() => ridgeColours(mix), [mix]);
   const span = Math.max(bottomY - goalY, 1);
   const surface = useSharedValue(bottomY - progress * span);
   useEffect(() => {
@@ -117,16 +139,16 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
             <Defs>
               {/* Three ridges, light violet on top, deep indigo, then near black. */}
               <LinearGradient id="ridge1" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#9C74FF" />
-                <Stop offset="1" stopColor="#5B34D6" />
+                <Stop offset="0" stopColor={pal.top[0]} />
+                <Stop offset="1" stopColor={pal.top[1]} />
               </LinearGradient>
               <LinearGradient id="ridge2" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#3A16A8" />
-                <Stop offset="1" stopColor="#1A0A52" />
+                <Stop offset="0" stopColor={pal.mid[0]} />
+                <Stop offset="1" stopColor={pal.mid[1]} />
               </LinearGradient>
               <LinearGradient id="ridge3" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#0B0614" />
-                <Stop offset="1" stopColor="#050208" />
+                <Stop offset="0" stopColor={pal.low[0]} />
+                <Stop offset="1" stopColor={pal.low[1]} />
               </LinearGradient>
               {mix.slice(0, 4).map((m, i) => (
                 <RadialGradient key={m.drink} id={`blob${i}`} cx="50%" cy="50%" r="50%">
@@ -140,14 +162,14 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
                 <Ridge t={t} width={width} height={waterHeight} spec={RIDGES[0]} fill="#fff" />
               </Mask>
             </Defs>
-            <Ridge t={t} width={width} height={waterHeight} spec={RIDGES[0]} fill="url(#ridge1)" glow="#C9B3FF" />
+            <Ridge t={t} width={width} height={waterHeight} spec={RIDGES[0]} fill="url(#ridge1)" glow={pal.glow[0]} />
             <G mask="url(#body)">
               {mix.slice(0, 4).map((m, i) => (
                 <Blob key={m.drink} index={i} drink={m.drink} share={m.share} width={width} bottomY={bottomY} surface={surface} t={t} swirl={swirl} />
               ))}
             </G>
-            <Ridge t={t} width={width} height={waterHeight} spec={RIDGES[1]} fill="url(#ridge2)" glow="#7A52E8" />
-            <Ridge t={t} width={width} height={waterHeight} spec={RIDGES[2]} fill="url(#ridge3)" glow="#3A16A8" />
+            <Ridge t={t} width={width} height={waterHeight} spec={RIDGES[1]} fill="url(#ridge2)" glow={pal.glow[1]} />
+            <Ridge t={t} width={width} height={waterHeight} spec={RIDGES[2]} fill="url(#ridge3)" glow={pal.glow[2]} />
             {grain.map((g, i) => (
               <Circle key={i} cx={g[0]} cy={g[1]} r={g[2]} fill={g[3] ? '#fff' : '#000'} opacity={g[3] ? 0.07 : 0.1} />
             ))}
