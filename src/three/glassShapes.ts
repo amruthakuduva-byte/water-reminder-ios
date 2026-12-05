@@ -429,7 +429,7 @@ export const MILK_CARTON: ModelGlass = {
   solid: { geometry: () => (cartonCapCache ??= decodeModel(cartonCap, 172)), color: '#2F6FE0' },
   liquid: {
     floor: 8,
-    full: 250, // a good way up the box (the roof starts at 286)
+    full: 276, // up to the base of the gable top (the roof starts at about 282)
     inner: () => 54, // the carton is a square standing on its corner, about 60 from the middle to each face
     squareness: 6,
     turn: Math.PI / 4 + 0.07,
