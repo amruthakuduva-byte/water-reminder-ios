@@ -10,7 +10,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Circle, Defs, G, LinearGradient, Mask, Path, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Mask, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { DRINKS, DrinkId } from '../drinks';
 import { HAS_CHROME, LiquidChrome } from './LiquidChrome';
 import { theme, weight } from '../theme';
@@ -151,7 +151,17 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
 
   return (
     <View style={{ width, height, overflow: 'hidden' }} pointerEvents="none">
-      {/* Nothing behind the water: the screen is plain white until you add a drink. */}
+      {/* The calm background above the water. */}
+      <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id="calm" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#E3E8F5" />
+            <Stop offset="1" stopColor="#E8E3F5" />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0} y={0} width={width} height={height} fill="url(#calm)" />
+      </Svg>
+
       {progress > 0 && HAS_CHROME && <LiquidChrome width={width} height={height} surface={surface} stir={swirl} colours={chromeColours} />}
       {progress > 0 && !HAS_CHROME && (
         <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width, height: waterHeight }, waterStyle]}>

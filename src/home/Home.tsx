@@ -55,7 +55,7 @@ export function Home() {
             <Text style={styles.title}>Today</Text>
             <Text style={styles.date}>{today}</Text>
           </View>
-          <RoundButton icon="options-outline" label="Settings" size={48} background={theme.card} onPress={() => setShowSettings(true)} />
+          <RoundButton icon="options-outline" label="Settings" size={48} background="rgba(255,255,255,0.85)" onPress={() => setShowSettings(true)} />
         </View>
         <View style={{ marginTop: 48 }} accessible accessibilityLabel={`${Math.round(water.progress * 100)} percent of your goal`}>
           <Text style={[styles.percent, percentOnWater && { color: '#fff' }]}>{Math.round(water.progress * 100)}%</Text>
