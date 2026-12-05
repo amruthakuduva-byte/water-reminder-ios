@@ -20,7 +20,7 @@ function rand(i: number) {
  * An orange wheel standing up on the rim, with a slit the rim slides into.
  * `rimRadius` is how far the rim is from the middle of the glass, `rimY` its height.
  */
-export function makeOrangeSlice(rimRadius: number, rimY: number, size = 31): THREE.Group {
+export function makeOrangeSlice(rimRadius: number, rimY: number, size = 22): THREE.Group {
   const R = size;
   const T = 7; // thickness
   const RINGS = 16;
@@ -98,40 +98,93 @@ export function makeOrangeSlice(rimRadius: number, rimY: number, size = 31): THR
   return group;
 }
 
+/** The tea bag, with a way to let it hang from the surface of the tea as the cup fills. */
+export type TeaBag = { inside: THREE.Group; outside: THREE.Group; setLevel: (topY: number) => void };
+
 /**
- * The tea bag from the user's Blender "Cup of tea", exactly as it is there: the bag with its tea leaves,
- * the string over the rim and the paper tag. The bag hangs at a fixed height, just under the full line of the cup.
- * It is drawn after the tea but hidden wherever the tea is in front of it: the tea covers it while the cup is full, and it shows above the tea when there is less.
+ * The tea bag from the user's Blender "Cup of tea": the bag with its tea leaves, the string and the paper tag.
+ * The bag hangs from the string with its top just under the surface of the tea, wherever the tea comes up to,
+ * and the string runs from the top of the bag, pulled straight with a small sag, up to the tag.
+ * It is drawn after the tea but hidden wherever the tea is in front of it, so the tea covers the part under the surface.
+ * When there is little tea the bag rests on the bottom of the cup and its top shows above the tea.
  */
-export function makeTeaBag(): { inside: THREE.Group; outside: THREE.Group } {
-  const DROP = 8; // so the top of the bag is just under the surface when the cup is full
+export function makeTeaBag(): TeaBag {
+  const SIZE = 0.75; // the bag is a little smaller than in the model, so it fits under the surface in most of the cup
+  const FLOOR = 52; // the bag never goes lower than this (the cup's floor is at 49)
+
+  const sackGeometry = decodeModel(teaBagSack, 1);
+  sackGeometry.computeBoundingBox();
+  const box = sackGeometry.boundingBox!;
+  // The bag turns and scales about the middle of its top.
+  const pivot = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2);
+  const bagHeight = (box.max.y - box.min.y) * SIZE;
 
   const inside = new THREE.Group();
+  inside.scale.setScalar(SIZE);
   const leaves = new THREE.Mesh(decodeModel(teaBagSeeds, 1), phong({ color: '#E2A23A', emissive: '#4A2E08', shininess: 25, depthWrite: false }));
   leaves.renderOrder = 5;
   leaves.frustumCulled = false;
-  const sack = new THREE.Mesh(decodeModel(teaBagSack, 1), phong({ color: '#FFFDF8', emissive: '#3A3834', shininess: 20, specular: '#555555', opacity: 0.8, depthWrite: false }));
+  const sack = new THREE.Mesh(sackGeometry, phong({ color: '#FFFDF8', emissive: '#3A3834', shininess: 20, specular: '#555555', opacity: 0.8, depthWrite: false }));
   sack.renderOrder = 6;
   sack.frustumCulled = false;
   inside.add(leaves, sack);
-  inside.position.y = -DROP;
 
-  // The string and the tag.
-  const outside = new THREE.Group();
-  const stringGeometry = decodeModel(teaBagString, 1);
-  const pos = stringGeometry.getAttribute('position') as THREE.BufferAttribute;
-  for (let k = 0; k < pos.count; k++) {
-    // The string stays hooked to the bag: the part near the bag drops with it, the part over the rim stays.
-    const y = pos.getY(k);
-    pos.setY(k, y - DROP * THREE.MathUtils.clamp((232 - y) / 46, 0, 1));
+  // The two ends of the string in the model: the knot in the top of the bag, and the tag.
+  const modelString = decodeModel(teaBagString, 1);
+  const sp = modelString.getAttribute('position') as THREE.BufferAttribute;
+  let lowY = Infinity;
+  let highY = -Infinity;
+  for (let k = 0; k < sp.count; k++) {
+    lowY = Math.min(lowY, sp.getY(k));
+    highY = Math.max(highY, sp.getY(k));
   }
-  const string = new THREE.Mesh(stringGeometry, phong({ color: '#EADFCB', emissive: '#2A2620', shininess: 20 }));
-  const tag = new THREE.Mesh(decodeModel(teaBagTag, 1), phong({ color: '#FBF9F4', emissive: '#2E2C28', shininess: 25, specular: '#666666' }));
+  const knot = new THREE.Vector3();
+  const tagEnd = new THREE.Vector3();
+  let nLow = 0;
+  let nHigh = 0;
+  for (let k = 0; k < sp.count; k++) {
+    if (sp.getY(k) < lowY + 6) (knot.x += sp.getX(k), knot.y += sp.getY(k), knot.z += sp.getZ(k), nLow++);
+    if (sp.getY(k) > highY - 6) (tagEnd.x += sp.getX(k), tagEnd.y += sp.getY(k), tagEnd.z += sp.getZ(k), nHigh++);
+  }
+  knot.divideScalar(nLow);
+  tagEnd.divideScalar(nHigh);
+  modelString.dispose();
+
+  const outside = new THREE.Group();
+  const stringMaterial = phong({ color: '#EADFCB', emissive: '#2A2620', shininess: 20 });
+  const string = new THREE.Mesh(new THREE.BufferGeometry(), stringMaterial);
   string.renderOrder = 20;
-  tag.renderOrder = 20;
   string.frustumCulled = false;
+  const tag = new THREE.Mesh(decodeModel(teaBagTag, 1), phong({ color: '#FBF9F4', emissive: '#2E2C28', shininess: 25, specular: '#666666' }));
+  tag.renderOrder = 20;
   outside.add(string, tag);
-  return { inside, outside };
+
+  let lastTop = NaN;
+  const setLevel = (topY: number) => {
+    if (Math.abs(topY - lastTop) < 1) return;
+    lastTop = topY;
+    // Hang the bag with its top a touch under the surface, but resting on the floor when there is little tea.
+    const top = Math.max(topY - 2, FLOOR + bagHeight);
+    inside.position.set(pivot.x - pivot.x * SIZE, top - pivot.y * SIZE, pivot.z - pivot.z * SIZE);
+    // The string goes from the knot in the bag to the tag, pulled fairly straight with just a small sag.
+    const a = new THREE.Vector3(
+      pivot.x + (knot.x - pivot.x) * SIZE,
+      top + (knot.y - pivot.y) * SIZE,
+      pivot.z + (knot.z - pivot.z) * SIZE,
+    );
+    const b = tagEnd;
+    const sag = new THREE.Vector3(0, -Math.min(8, a.distanceTo(b) * 0.04), 0);
+    const curve = new THREE.CatmullRomCurve3([
+      a,
+      a.clone().lerp(b, 0.34).add(sag),
+      a.clone().lerp(b, 0.68).add(sag.clone().multiplyScalar(0.8)),
+      b,
+    ]);
+    string.geometry.dispose();
+    string.geometry = new THREE.TubeGeometry(curve, 40, 2.1, 8, false);
+  };
+  setLevel(190);
+  return { inside, outside, setLevel };
 }
 
 export function disposeGroup(group: THREE.Object3D) {

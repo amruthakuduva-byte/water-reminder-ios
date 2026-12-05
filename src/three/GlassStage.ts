@@ -5,7 +5,7 @@ import { makeGlassMaterial } from './glassMaterial';
 import { makeLiquidMaterial, setLiquidLook } from './liquidMaterial';
 import { Slosh, Spin } from './physics';
 import { makeStudioEnv } from './studioEnv';
-import { disposeGroup, makeOrangeSlice, makeTeaBag } from './garnish';
+import { disposeGroup, makeOrangeSlice, makeTeaBag, TeaBag } from './garnish';
 
 /**
  * The 3D scene for one glass: lights, the glass, and the drink inside.
@@ -20,6 +20,7 @@ export class GlassStage {
   private turntable = new THREE.Group(); // holds the glass and the drink together
   private liquid = new THREE.Mesh(new THREE.BufferGeometry());
   private parts: THREE.Mesh[] = [];
+  private teaBag: TeaBag | null = null; // hangs from the surface of the tea
   private extras: THREE.Object3D[] = []; // things on the glass: the tea bag, the orange slice
   private shape: LiquidShape | null = null;
   private slosh = new Slosh();
@@ -83,6 +84,7 @@ export class GlassStage {
       disposeGroup(extra);
     }
     this.extras = [];
+    this.teaBag = null;
     this.slosh = new Slosh();
 
     const model = modelFor(drink);
@@ -110,6 +112,7 @@ export class GlassStage {
       if (drink === 'tea') {
         // Her tea bag: the bag hangs in the tea (hidden when the cup is full), the string and tag go over the rim.
         const bag = makeTeaBag();
+        this.teaBag = bag;
         this.addExtra(bag.inside, null); // keeps its own draw order; the tea hides the part of the bag that is under it
         this.addExtra(bag.outside, null);
       }
@@ -148,6 +151,7 @@ export class GlassStage {
     const { topY, floorY } = liquidGeometry(this.shape, surface, this.liquid.geometry);
     this.drinkMaterial.uniforms.uFloor.value = floorY;
     this.drinkMaterial.uniforms.uTop.value = topY;
+    this.teaBag?.setLevel(topY);
     this.drinkMaterial.uniforms.uArtR.value = this.shape.inner(topY);
   }
 
@@ -178,7 +182,9 @@ export class GlassStage {
 
   /** Scales the glass into a 1 x 1 box in the middle of the view. */
   private fit(scale: number, height: number, shiftX: number) {
-    this.holder.scale.setScalar(scale);
-    this.holder.position.set(shiftX * scale, -0.5 * height * scale, 0);
+    // A little smaller and moved up, so the amount label and the ruler under the glass never sit on top of it.
+    const s = scale * 0.92;
+    this.holder.scale.setScalar(s);
+    this.holder.position.set(shiftX * s, -0.5 * height * s + 0.16, 0);
   }
 }
