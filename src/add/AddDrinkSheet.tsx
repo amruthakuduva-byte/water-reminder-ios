@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { buzz, PrimaryButton } from '../components/ui';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { buzz, PrimaryButton, RoundButton } from '../components/ui';
 import { Sheet } from '../components/Sheet';
 import { demo } from '../demo';
 import { DRINK_CHOICES, DRINKS, DrinkId } from '../drinks';
@@ -12,6 +12,7 @@ import { CAPACITY, GlassPicker, STEP } from './GlassPicker';
 /** Add a drink: drag on the glass to pour how much you had, pick the drink below it, tap Add. */
 export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const water = useWater();
+  const narrow = useWindowDimensions().width < 380; // smaller pills so all five fit in one row
   const [drink, setDrink] = useState<DrinkId>((demo.drink as DrinkId) in DRINKS ? (demo.drink as DrinkId) : 'water');
   const startAmount = (d: DrinkId) => Math.min(Math.max(water.usual(d), STEP), CAPACITY);
   const [amount, setAmount] = useState(() => startAmount(drink));
@@ -41,29 +42,25 @@ export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose:
             <Text style={styles.title}>Add a drink</Text>
             <Text style={styles.subtitle}>Slide the ruler or drag the glass to set how much</Text>
           </View>
-          <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
-            <Text style={styles.close}>Close</Text>
-          </Pressable>
+          <RoundButton icon="close" label="Close" size={36} onPress={onClose} />
         </View>
 
         {/* The glass takes all the room it can; the drinks sit at the bottom. */}
         <View style={{ flex: 1, marginTop: 20 }}>{visible && <GlassPicker amount={amount} onChange={setAmount} drink={drink} units={water.units} />}</View>
 
-        <View style={styles.drinks}>
+        <View style={[styles.drinks, narrow && { gap: 6 }]}>
           {DRINK_CHOICES.map((id) => {
             const on = id === drink;
-            const d = DRINKS[id];
             return (
               <Pressable
                 key={id}
                 onPress={() => pick(id)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
-                style={[styles.drink, { backgroundColor: on ? theme.ink : theme.card }]}
+                style={[styles.drink, narrow && styles.drinkNarrow, { backgroundColor: on ? theme.ink : theme.card }]}
               >
-                <View style={[styles.dot, { backgroundColor: d.color, borderColor: on ? 'rgba(255,255,255,0.9)' : 'transparent' }]} />
                 <Text numberOfLines={1} style={[styles.drinkName, { color: on ? '#fff' : theme.ink }]}>
-                  {d.name}
+                  {DRINKS[id].name}
                 </Text>
               </Pressable>
             );
@@ -81,9 +78,9 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: 28 },
   title: { fontSize: 24, fontWeight: weight.heavy, color: theme.ink },
   subtitle: { fontSize: 15, color: theme.grey, marginTop: 4 },
-  close: { fontSize: 15, fontWeight: weight.semibold, color: theme.ink, paddingTop: 4 },
-  drinks: { flexDirection: 'row', gap: 8, marginTop: 16 },
-  drink: { flex: 1, height: 64, borderRadius: 16, alignItems: 'center', justifyContent: 'center', gap: 6 },
-  dot: { width: 18, height: 18, borderRadius: 9, borderWidth: 2 },
-  drinkName: { fontSize: 13, fontWeight: weight.semibold },
+  // The drinks are pills in a row: grey, with the chosen one black. They wrap onto a second row on a narrow phone.
+  drinks: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 16 },
+  drink: { height: 40, paddingHorizontal: 12, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  drinkNarrow: { paddingHorizontal: 8 },
+  drinkName: { fontSize: 14, fontWeight: weight.semibold },
 });
