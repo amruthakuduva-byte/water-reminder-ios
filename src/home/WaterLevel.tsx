@@ -119,12 +119,22 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
   const waterHeight = height - goalY + 60;
   const waterStyle = useAnimatedStyle(() => ({ transform: [{ translateY: surface.value - 60 }] }));
 
-  // The liquid-chrome colours: dark where the third drink is, then the second drink, then the biggest one lights it up.
+  // The nine colours of the water: the biggest drink gives the bright and light ones, the others the deeper ones.
   const chromeColours = useMemo(() => {
     const d0 = DRINKS[mix[0]?.drink ?? 'water'];
     const d1 = mix[1] ? DRINKS[mix[1].drink] : d0;
     const d2 = mix[2] ? DRINKS[mix[2].drink] : d1;
-    return { shadow: blend(d2.color, WELL, 0.9), silver: blend(d1.color, WELL, 0.4), highlight: d0.soft, tint: d0.color };
+    return [
+      d0.color,
+      d0.soft,
+      blend(d1.color, WELL, 0.78),
+      blend(d1.color, WELL, 0.45),
+      blend(d2.color, WELL, 0.82),
+      blend(d0.color, d0.soft, 0.4),
+      blend(d2.color, WELL, 0.8),
+      blend(d1.color, d1.soft, 0.3),
+      blend(d0.soft, d1.soft, 0.5),
+    ];
   }, [mix]);
 
   // A little film grain over the water.

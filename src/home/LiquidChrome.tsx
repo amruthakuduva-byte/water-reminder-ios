@@ -6,7 +6,8 @@ export type ChromeProps = {
   height: number;
   surface: SharedValue<number>;
   stir: SharedValue<number>;
-  colours: { shadow: string; silver: string; highlight: string; tint: string };
+  /** Nine #rrggbb colours for the gradient grid. */
+  colours: string[];
 };
 
 export const HAS_CHROME = false;
