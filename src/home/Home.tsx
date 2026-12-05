@@ -29,6 +29,10 @@ export function Home() {
     wasReached.current = water.reachedGoal;
   }, [water.reachedGoal]);
 
+  // The big number sits on the water once it rises past it, so it turns white there.
+  const surfaceY = sheetTop - water.progress * (sheetTop - (insets.top + 140));
+  const onWater = surfaceY < insets.top + 150;
+
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 
   return (
@@ -50,11 +54,11 @@ export function Home() {
             <Text style={styles.title}>Today</Text>
             <Text style={styles.date}>{today}</Text>
           </View>
-          <RoundButton icon="options-outline" label="Settings" size={48} background={water.progress > 0 ? 'rgba(255,255,255,0.85)' : theme.card} onPress={() => setShowSettings(true)} />
+          <RoundButton icon="options-outline" label="Settings" size={48} background={theme.card} onPress={() => setShowSettings(true)} />
         </View>
         <View style={{ marginTop: 48 }} accessible accessibilityLabel={`${Math.round(water.progress * 100)} percent of your goal`}>
-          <Text style={styles.percent}>{Math.round(water.progress * 100)}%</Text>
-          <Text style={styles.ofGoal}>
+          <Text style={[styles.percent, onWater && { color: '#fff' }]}>{Math.round(water.progress * 100)}%</Text>
+          <Text style={[styles.ofGoal, onWater && { color: 'rgba(255,255,255,0.85)' }]}>
             {water.reachedGoal ? 'Goal reached. Nicely done' : `${big(water.units, water.todayMl)} of ${amount(water.units, water.goalMl)}`}
           </Text>
         </View>
