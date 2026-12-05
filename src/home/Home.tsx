@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import Animated, { LinearTransition, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddDrinkSheet } from '../add/AddDrinkSheet';
-import { buzz, DrinkDot, Ionicons, RoundButton } from '../components/ui';
+import { buzz, DrinkEmoji, Ionicons, RoundButton } from '../components/ui';
 import { demo } from '../demo';
 import { DRINKS, Sip } from '../drinks';
 import { SettingsSheet } from '../settings/SettingsSheet';
@@ -119,7 +119,7 @@ function SipRow({ sip, rowWidth, onDelete }: { sip: Sip; rowWidth: number; onDel
     <Animated.View layout={LinearTransition} exiting={FadeOut.duration(200)}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToOffsets={[0, 88]} decelerationRate="fast" bounces={false}>
         <View style={[styles.row, { width: rowWidth }]}>
-          <DrinkDot color={drink.color} soft={drink.soft} />
+          <DrinkEmoji emoji={drink.emoji} />
           <Text style={styles.rowTitle}>
             {water.amount(sip.ml)} {drink.name.toLowerCase()}
           </Text>
