@@ -186,7 +186,7 @@ function withDemo(data: Saved): Saved {
   if (demo.units) data = { ...data, units: demo.units };
   if (demo.step !== null) return { ...data, onboarded: false };
   if (!isDemo()) return data;
-  const mix: DrinkId[] = ['water', 'coffee', 'water', 'juice', 'water', 'tea', 'water', 'water', 'juice', 'water'];
+  const mix: DrinkId[] = ['water', 'coffee', 'water', 'juice', 'water', 'tea', 'milk', 'water', 'juice', 'water'];
   const now = Date.now();
   const sips: Sip[] = Array.from({ length: demo.count }, (_, i) => ({
     id: `demo-${i}`,

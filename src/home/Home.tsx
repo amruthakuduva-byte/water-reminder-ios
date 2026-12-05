@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { LinearTransition, FadeOut } from 'react-native-reanimated';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { LinearTransition, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddDrinkSheet } from '../add/AddDrinkSheet';
-import { buzz, DrinkDot, Ionicons, RoundButton } from '../components/ui';
+import { buzz, DrinkEmoji, Ionicons, RoundButton } from '../components/ui';
 import { demo } from '../demo';
 import { DRINKS, Sip } from '../drinks';
 import { SettingsSheet } from '../settings/SettingsSheet';
@@ -20,7 +20,40 @@ export function Home() {
   const [showSettings, setShowSettings] = useState(demo.sheet === 'settings');
   const [showAdd, setShowAdd] = useState(demo.sheet === 'add');
 
-  const sheetTop = Math.max(height * 0.55, insets.top + 380);
+  const sheetTop = Math.max(height * 0.6, insets.top + 400);
+  // The white sheet can be pulled down to the bottom, so the blobs get the whole screen.
+  const collapsedTop = height - insets.bottom - 44;
+  const travel = collapsedTop - sheetTop;
+  const [collapsed, setCollapsed] = useState(false);
+  const pull = useSharedValue(0); // 0 = sheet up, 1 = sheet pulled down
+  const pullStart = useRef(0);
+  const settle = (toCollapsed: boolean) => {
+    setCollapsed(toCollapsed);
+    pull.value = withSpring(toCollapsed ? 1 : 0, { damping: 20, stiffness: 160 });
+    buzz('tap');
+  };
+  const settleRef = useRef(settle);
+  settleRef.current = settle;
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => {
+          pullStart.current = pull.value;
+        },
+        onPanResponderMove: (_, g) => {
+          pull.value = Math.max(0, Math.min(1, pullStart.current + g.dy / Math.max(travel, 1)));
+        },
+        onPanResponderRelease: (_, g) => {
+          const moved = Math.abs(g.dy) < 6 && Math.abs(g.dx) < 6;
+          const toCollapsed = moved ? pullStart.current < 0.5 : g.vy > 0.4 ? true : g.vy < -0.4 ? false : pull.value > 0.5;
+          settleRef.current(toCollapsed);
+        },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [travel],
+  );
+  const sheetMove = useAnimatedStyle(() => ({ transform: [{ translateY: pull.value * travel }] }));
 
   // A little celebration buzz when you hit your goal.
   const wasReached = useRef(water.reachedGoal);
@@ -35,13 +68,11 @@ export function Home() {
     <View style={styles.screen}>
       <WaterLevel
         width={width}
-        height={sheetTop + 40}
-        progress={water.progress}
-        mix={water.todayMix}
-        goalMl={water.goalMl}
+        height={height}
+        sips={water.todaySips}
         units={water.units}
-        goalY={insets.top + 140}
-        bottomY={sheetTop}
+        zoneTop={insets.top + 200}
+        bottomY={collapsed ? collapsedTop : sheetTop}
       />
 
       <View style={[styles.top, { paddingTop: insets.top + 8, height: sheetTop }]}>
@@ -61,7 +92,11 @@ export function Home() {
       </View>
 
       {/* The white sheet. */}
-      <View style={[styles.sheet, { top: sheetTop, paddingBottom: insets.bottom }]}>
+      <Animated.View style={[styles.sheet, { top: sheetTop, paddingBottom: insets.bottom }, sheetMove]}>
+        {/* Grab here and pull the sheet up or down. */}
+        <View style={styles.grab} {...pan.panHandlers}>
+          <View style={styles.grabber} />
+        </View>
         <View style={styles.stats}>
           <Stat title="To go">
             <Text style={styles.statValue}>{water.reachedGoal ? 'Done' : water.amount(water.goalMl - water.todayMl)}</Text>
@@ -84,16 +119,18 @@ export function Home() {
             ))}
           </ScrollView>
         )}
-      </View>
+      </Animated.View>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Add a drink"
-        onPress={() => setShowAdd(true)}
-        style={({ pressed }) => [styles.add, { top: sheetTop - 32, left: width / 2 - 32 }, pressed && { transform: [{ scale: 0.94 }] }]}
-      >
-        <Ionicons name="add" size={34} color="#fff" />
-      </Pressable>
+      <Animated.View style={[{ position: 'absolute', top: sheetTop - 32, left: width / 2 - 32, width: 64, height: 64 }, sheetMove]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add a drink"
+          onPress={() => setShowAdd(true)}
+          style={({ pressed }) => [styles.add, pressed && { transform: [{ scale: 0.94 }] }]}
+        >
+          <Ionicons name="add" size={34} color="#fff" />
+        </Pressable>
+      </Animated.View>
 
       <AddDrinkSheet visible={showAdd} onClose={() => setShowAdd(false)} />
       <SettingsSheet visible={showSettings} onClose={() => setShowSettings(false)} />
@@ -119,7 +156,7 @@ function SipRow({ sip, rowWidth, onDelete }: { sip: Sip; rowWidth: number; onDel
     <Animated.View layout={LinearTransition} exiting={FadeOut.duration(200)}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToOffsets={[0, 88]} decelerationRate="fast" bounces={false}>
         <View style={[styles.row, { width: rowWidth }]}>
-          <DrinkDot color={drink.color} soft={drink.soft} />
+          <DrinkEmoji emoji={drink.emoji} />
           <Text style={styles.rowTitle}>
             {water.amount(sip.ml)} {drink.name.toLowerCase()}
           </Text>
@@ -151,6 +188,11 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 32,
     paddingHorizontal: 20,
     paddingTop: 52,
+    // A hairline shadow, so the sheet still reads when the screen above it is plain white.
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: -4 },
   },
   stats: { flexDirection: 'row', gap: 8 },
   stat: { flex: 1, backgroundColor: theme.card, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12 },
@@ -163,8 +205,9 @@ const styles = StyleSheet.create({
   rowTitle: { flex: 1, fontSize: 17, fontWeight: weight.semibold, color: theme.ink },
   rowTime: { fontSize: 15, color: theme.grey },
   delete: { width: 80, marginLeft: 8, marginVertical: 6, borderRadius: 14, backgroundColor: '#FF3B30', alignItems: 'center', justifyContent: 'center' },
+  grab: { position: 'absolute', top: 0, left: 0, right: 0, height: 60, alignItems: 'center', paddingTop: 8 },
+  grabber: { width: 36, height: 5, borderRadius: 3, backgroundColor: '#D4D4DA' },
   add: {
-    position: 'absolute',
     width: 64,
     height: 64,
     borderRadius: 32,

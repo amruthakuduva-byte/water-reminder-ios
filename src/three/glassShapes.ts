@@ -30,6 +30,7 @@ export type LiquidShape = {
   full: number; // the highest it goes
   inner: (y: number) => number; // inside radius at a height
   squareness?: number; // 2 = round (default); 4 = a rounded square (the carton)
+  turn?: number; // turn the square round the middle (radians): the carton sits diamond-wise
 };
 
 const straight = (top: number, span: number, base: number, flare: number) => (y: number) =>
@@ -226,7 +227,8 @@ export function liquidGeometry(shape: LiquidShape, surface: Surface, into?: THRE
   const { slopeX, slopeZ, ring, ringAge, swirl, swirlAngle, time } = surface;
 
   // Meniscus: water creeps a little way up the glass at the edge.
-  const meniscusHeight = rTop * 0.045;
+  const flat = !!shape.squareness && shape.squareness > 2; // a square container: keep the top flat
+  const meniscusHeight = flat ? 0 : rTop * 0.045;
   const meniscusWidth = rTop * 0.06;
 
   /** Height of the surface above `topY` at a point (x, z) inside the glass. */
@@ -234,13 +236,13 @@ export function liquidGeometry(shape: LiquidShape, surface: Surface, into?: THRE
     const r = Math.min(Math.hypot(x, z), rTop);
     const u = r / Math.max(rTop, 0.001); // 0 middle, 1 edge
     const angle = Math.atan2(z, x);
-    let h = slopeX * x + slopeZ * z;
+    let h = flat ? 0 : slopeX * x + slopeZ * z; // a square container: the milk turns with it, so it never pokes out of the walls
     // Ripples running out from a pour.
-    if (ring > 0.0002) h += rTop * ring * Math.sin(u * 14 - ringAge * 11) * Math.exp(-ringAge * 0.6) * (0.35 + 0.65 * u);
+    if (!flat && ring > 0.0002) h += rTop * ring * Math.sin(u * 14 - ringAge * 11) * Math.exp(-ringAge * 0.6) * (0.35 + 0.65 * u);
     // A swirl from spinning the glass, strongest at the edge.
-    h += rTop * swirl * u * u * Math.cos(2 * (angle - swirlAngle));
+    if (!flat) h += rTop * swirl * u * u * Math.cos(2 * (angle - swirlAngle));
     // A faint, slow shimmer so it never looks frozen.
-    h += rTop * 0.004 * u * u * Math.sin(3 * angle + time * 1.3);
+    if (!flat) h += rTop * 0.004 * u * u * Math.sin(3 * angle + time * 1.3);
     h += meniscusHeight * Math.exp(-(rTop - r) / meniscusWidth);
     return h;
   };
@@ -283,14 +285,19 @@ export function liquidGeometry(shape: LiquidShape, surface: Surface, into?: THRE
   // A square-ish container: stretch the round drink out into a rounded square.
   if (shape.squareness && shape.squareness > 2) {
     const n = shape.squareness;
+    const turn = shape.turn ?? 0;
     for (let v = 0; v < pos.count; v++) {
       const x = pos.getX(v);
       const z = pos.getZ(v);
       const r = Math.hypot(x, z);
       if (r < 1e-6) continue;
       const f = 1 / Math.pow(Math.pow(Math.abs(x / r), n) + Math.pow(Math.abs(z / r), n), 1 / n);
-      pos.setX(v, x * f);
-      pos.setZ(v, z * f);
+      const sx = x * f;
+      const sz = z * f;
+      const c = Math.cos(turn);
+      const sn = Math.sin(turn);
+      pos.setX(v, sx * c - sz * sn);
+      pos.setZ(v, sx * sn + sz * c);
     }
     pos.needsUpdate = true;
   }
@@ -316,6 +323,7 @@ export type ModelGlass = {
   frost?: number; // 0 to 1: how milky the glass is
   lift?: number; // moves the model up in the card
   solid?: { geometry: () => THREE.BufferGeometry; color: string }; // a solid coloured part (the carton cap)
+  zoom?: number; // makes the model bigger in the card (default 1)
   cameraY?: number; // how high the camera sits (default 0.78)
 };
 
@@ -411,18 +419,20 @@ export const COFFEE_CUP: ModelGlass = {
 /** The clear milk carton bottle: a rounded-square body with a gable top and a cap. */
 export const MILK_CARTON: ModelGlass = {
   cameraY: 1.2,
-  lift: 0.14,
+  zoom: 1.25,
+  lift: 0.12,
   edge: 1,
-  frost: 0.7,
+  frost: 0.9,
   height: 372,
   radius: 85,
   geometry: () => (cartonCache ??= decodeModel(carton, 172)),
   solid: { geometry: () => (cartonCapCache ??= decodeModel(cartonCap, 172)), color: '#2F6FE0' },
   liquid: {
     floor: 8,
-    full: 270, // just under the shoulders of the roof (the box part ends at 286)
-    inner: () => 80,
-    squareness: 8,
+    full: 276, // up to the base of the gable top (the roof starts at about 282)
+    inner: () => 54, // the carton is a square standing on its corner, about 60 from the middle to each face
+    squareness: 6,
+    turn: Math.PI / 4 + 0.07,
   },
 };
 
@@ -434,7 +444,7 @@ export function modelFor(drink: DrinkId): ModelGlass | null {
   return null;
 }
 
-function decodeModel(m: typeof blenderGlass | typeof teacup | typeof cappuccino | typeof carton | typeof cartonCap, scale: number) {
+export function decodeModel(m: { min: number[]; max: number[]; index32: boolean; positions: string; normals: string; indices: string }, scale: number) {
   const q = new Uint16Array(base64ToBytes(m.positions).buffer);
   const nq = new Int8Array(base64ToBytes(m.normals).buffer);
   const idxBytes = base64ToBytes(m.indices).buffer;

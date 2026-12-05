@@ -105,32 +105,11 @@ export function OptionCard({
   );
 }
 
-/** A small coloured ball for a drink. */
-export function DrinkDot({ color, soft, size = 36 }: { color: string; soft: string; size?: number }) {
+/** The little emoji picture for a drink. */
+export function DrinkEmoji({ emoji, size = 36 }: { emoji: string; size?: number }) {
   return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        backgroundColor: color,
-        borderWidth: size * 0.08,
-        borderColor: 'rgba(255,255,255,0.55)',
-        overflow: 'hidden',
-      }}
-    >
-      <View
-        style={{
-          position: 'absolute',
-          width: size * 0.6,
-          height: size * 0.6,
-          borderRadius: size,
-          left: size * 0.1,
-          top: size * 0.08,
-          backgroundColor: soft,
-          opacity: 0.8,
-        }}
-      />
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ fontSize: size * 0.78 }}>{emoji}</Text>
     </View>
   );
 }
