@@ -25,7 +25,7 @@ export type LiquidLook = {
 export const DRINKS: Record<DrinkId, Drink> = {
   milk: { id: 'milk', emoji: '🥛', name: 'Milk', defaultMl: 200, color: '#E6DED1', soft: '#F5F0E6', liquid: { deep: '#F2E4C8', shallow: '#F8EEDA', surface: '#FFF9EC', clarity: 0.03 } },
   tea: { id: 'tea', emoji: '🫖', name: 'Tea', defaultMl: 300, color: '#D9994F', soft: '#F0CC94', liquid: { deep: '#D06A06', shallow: '#F09A22', surface: '#F9BC4A', clarity: 0.1 } },
-  coffee: { id: 'coffee', emoji: '☕', name: 'Coffee', defaultMl: 250, color: '#A87040', soft: '#DBB596', liquid: { deep: '#FFF7EA', shallow: '#E6A05C', surface: '#EDB878', clarity: 0.12, art: true } },
+  coffee: { id: 'coffee', emoji: '☕', name: 'Coffee', defaultMl: 250, color: '#A67B5B', soft: '#D3BDAD', liquid: { deep: '#FFF7EA', shallow: '#E6A05C', surface: '#EDB878', clarity: 0.12, art: true } },
   water: { id: 'water', emoji: '💧', name: 'Water', defaultMl: 250, color: '#4A8FF5', soft: '#8CBDF7', liquid: { deep: '#7BABD8', shallow: '#B3D2EA', surface: '#E3F0FA', clarity: 0.9 } },
   juice: { id: 'juice', emoji: '🥤', name: 'Juice', defaultMl: 250, color: '#F5992E', soft: '#FFC98C', liquid: { deep: '#FF8A00', shallow: '#FFB020', surface: '#FFD24D', clarity: 0.05 } },
   sparkling: { id: 'sparkling', emoji: '🫧', name: 'Sparkling', defaultMl: 330, color: '#73C7E0', soft: '#B3E3F0', liquid: { deep: '#5DB3D6', shallow: '#B4E1F2', surface: '#EAF7FF', clarity: 0.75 } },
