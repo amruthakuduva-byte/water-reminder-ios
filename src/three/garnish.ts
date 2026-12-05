@@ -157,6 +157,13 @@ export function makeTeaBag(): TeaBag {
   string.frustumCulled = false;
   const tag = new THREE.Mesh(decodeModel(teaBagTag, 1), phong({ color: '#FBF9F4', emissive: '#2E2C28', shininess: 25, specular: '#666666' }));
   tag.renderOrder = 20;
+  // The tag hangs down the outside of the cup from the string, like in the Blender picture: moved down so its top is
+  // just above the rim, and out so it clears the glass wall.
+  const azimuth = Math.atan2(tagEnd.z, tagEnd.x);
+  const tagShift = new THREE.Vector3(Math.cos(azimuth) * 42, -(tagEnd.y - 204), Math.sin(azimuth) * 42);
+  tag.position.copy(tagShift);
+  const hole = tagEnd.clone().add(tagShift);
+  const rimTop = new THREE.Vector3(Math.cos(azimuth) * 176, 207, Math.sin(azimuth) * 176); // where the string crosses the rim
   outside.add(string, tag);
 
   let lastTop = NaN;
@@ -172,14 +179,12 @@ export function makeTeaBag(): TeaBag {
       top + (knot.y - pivot.y) * SIZE,
       pivot.z + (knot.z - pivot.z) * SIZE,
     );
-    const b = tagEnd;
-    // A slack string with a soft curve: it leaves the tea nearly straight up, bows out and droops a little in the
-    // middle, then lifts into the tag.
-    const ab = b.clone().sub(a);
-    const side = new THREE.Vector3(-ab.z, 0, ab.x).normalize(); // sideways, so the curve isn't flat
-    const at = (t: number, up: number, out: number) => a.clone().addScaledVector(ab, t).add(new THREE.Vector3(0, up, 0)).addScaledVector(side, out);
+    // A slack string with a soft curve: it leaves the tea, arches over the rim and comes down to the hole in the tag.
+    const toRim = rimTop.clone().sub(a);
+    const side = new THREE.Vector3(-toRim.z, 0, toRim.x).normalize();
+    const along = (t: number, up: number, out: number) => a.clone().addScaledVector(toRim, t).add(new THREE.Vector3(0, up, 0)).addScaledVector(side, out);
     const curve = new THREE.CatmullRomCurve3(
-      [a, at(0.1, 22, 4), at(0.3, 20, 14), at(0.52, -2, 18), at(0.74, -4, 10), at(0.9, 6, 3), b],
+      [a, along(0.18, 26, 5), along(0.5, 22, 7), along(0.82, 12, 3), rimTop, rimTop.clone().lerp(hole, 0.55).add(new THREE.Vector3(Math.cos(azimuth) * 6, 2, Math.sin(azimuth) * 6)), hole],
       false,
       'centripetal',
     );
