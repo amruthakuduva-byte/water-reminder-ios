@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, G, LinearGradient, Mask, Path, RadialGradient, Stop } from 'react-native-svg';
 import { DRINKS, DrinkId } from '../drinks';
+import { HAS_CHROME, LiquidChrome } from './LiquidChrome';
 import { theme, weight } from '../theme';
 import { amount, ML_PER_OZ, Units } from '../units';
 
@@ -118,6 +119,14 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
   const waterHeight = height - goalY + 60;
   const waterStyle = useAnimatedStyle(() => ({ transform: [{ translateY: surface.value - 60 }] }));
 
+  // The liquid-chrome colours: dark where the third drink is, then the second drink, then the biggest one lights it up.
+  const chromeColours = useMemo(() => {
+    const d0 = DRINKS[mix[0]?.drink ?? 'water'];
+    const d1 = mix[1] ? DRINKS[mix[1].drink] : d0;
+    const d2 = mix[2] ? DRINKS[mix[2].drink] : d1;
+    return { shadow: blend(d2.color, WELL, 0.9), silver: blend(d1.color, WELL, 0.4), highlight: d0.soft, tint: d0.color };
+  }, [mix]);
+
   // A little film grain over the water.
   const grain = useMemo(() => {
     let seed = 7;
@@ -133,7 +142,8 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
   return (
     <View style={{ width, height, overflow: 'hidden' }} pointerEvents="none">
       {/* Nothing behind the water: the screen is plain white until you add a drink. */}
-      {progress > 0 && (
+      {progress > 0 && HAS_CHROME && <LiquidChrome width={width} height={height} surface={surface} stir={swirl} colours={chromeColours} />}
+      {progress > 0 && !HAS_CHROME && (
         <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width, height: waterHeight }, waterStyle]}>
           <Svg width={width} height={waterHeight}>
             <Defs>
