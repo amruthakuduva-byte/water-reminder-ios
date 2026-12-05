@@ -1,6 +1,15 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  SharedValue,
+  useAnimatedProps,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Mask, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { DRINKS, DrinkId } from '../drinks';
 import { theme, weight } from '../theme';
@@ -20,6 +29,9 @@ type Props = {
   bottomY: number; // where "empty" sits (just above the white sheet)
 };
 
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+const TAU = Math.PI * 2;
+
 // Fixed spots for up to four colours, so the blend looks the same every time.
 const SPOTS = [
   [0.2, 0.55],
@@ -34,6 +46,21 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
   useEffect(() => {
     surface.value = withSpring(bottomY - progress * span, { damping: 18, stiffness: 90 });
   }, [progress, bottomY, span, surface]);
+  // Slow drifting keeps the colours moving, and every new drink stirs them a couple of times round.
+  const t = useSharedValue(0);
+  const swirl = useSharedValue(0);
+  useEffect(() => {
+    t.value = withRepeat(withTiming(TAU, { duration: 18000, easing: Easing.linear }), -1, false);
+  }, [t]);
+  const mixKey = mix.map((m) => `${m.drink}${Math.round(m.share * 20)}`).join('|');
+  const lastKey = useRef(mixKey);
+  useEffect(() => {
+    if (lastKey.current === mixKey) return;
+    lastKey.current = mixKey;
+    // Two whole turns, so the colours come back to where they were headed, only blended.
+    swirl.value = withTiming(swirl.value + 2 * TAU, { duration: 3200, easing: Easing.out(Easing.cubic) });
+  }, [mixKey, swirl]);
+
   // The water is drawn tall enough for a full glass, and slides up and down.
   const waterHeight = height - goalY + 60;
   const waterStyle = useAnimatedStyle(() => ({ transform: [{ translateY: surface.value - 60 }] }));
@@ -45,17 +72,7 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
 
   return (
     <View style={{ width, height, overflow: 'hidden' }} pointerEvents="none">
-      {/* The calm background above the water. */}
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
-        <Defs>
-          <LinearGradient id="calm" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#E3E8F5" />
-            <Stop offset="1" stopColor="#E8E3F5" />
-          </LinearGradient>
-        </Defs>
-        <Rect x={0} y={0} width={width} height={height} fill="url(#calm)" />
-      </Svg>
-
+      {/* Nothing behind the water: the screen is plain white until you add a drink. */}
       {progress > 0 && (
         <Animated.View style={[{ position: 'absolute', left: 0, top: 0, width, height: waterHeight }, waterStyle]}>
           <Svg width={width} height={waterHeight}>
@@ -82,21 +99,9 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
               ))}
             </Defs>
             <Rect x={0} y={0} width={width} height={waterHeight} fill="url(#base)" mask="url(#fadeMask)" />
-            {mix.slice(0, 4).map((m, i) => {
-              // Spots are placed in the part of the water you can see.
-              const visible = bottomY - (bottomY - progress * span) + 60;
-              const r = width * (0.55 + 0.6 * m.share) * 0.75;
-              return (
-                <Circle
-                  key={m.drink}
-                  cx={SPOTS[i][0] * width}
-                  cy={SPOTS[i][1] * visible}
-                  r={r}
-                  fill={`url(#blob${i})`}
-                  mask="url(#fadeMask)"
-                />
-              );
-            })}
+            {mix.slice(0, 4).map((m, i) => (
+              <Blob key={m.drink} index={i} drink={m.drink} share={m.share} width={width} bottomY={bottomY} surface={surface} t={t} swirl={swirl} />
+            ))}
           </Svg>
         </Animated.View>
       )}
@@ -122,6 +127,45 @@ export function WaterLevel({ width, height, progress, mix, goalMl, units, goalY,
       </View>
     </View>
   );
+}
+
+type BlobProps = {
+  index: number;
+  drink: DrinkId;
+  share: number;
+  width: number;
+  bottomY: number;
+  surface: SharedValue<number>;
+  t: SharedValue<number>;
+  swirl: SharedValue<number>;
+};
+
+/** One drink's colour: a soft spot that drifts, gets swept round when you stir, and grows in when it first appears. */
+function Blob({ index, drink, share, width, bottomY, surface, t, swirl }: BlobProps) {
+  const grow = useSharedValue(0);
+  useEffect(() => {
+    grow.value = withTiming(1, { duration: 1400, easing: Easing.out(Easing.cubic) });
+  }, [grow]);
+  const radius = width * (0.55 + 0.6 * share) * 0.75;
+  const animatedProps = useAnimatedProps(() => {
+    // Spots are placed in the part of the water you can see.
+    const visible = Math.max(bottomY - surface.value + 60, 1);
+    const ph = index * 1.9;
+    const x = SPOTS[index][0] * width + Math.cos(t.value + ph) * width * 0.16;
+    const y = SPOTS[index][1] * visible + (Math.sin(t.value + ph * 1.3) * 0.06 + Math.sin(2 * t.value + ph) * 0.03) * visible;
+    // Sweep the spot round the middle of the water while it is being stirred.
+    const mx = width / 2;
+    const my = visible * 0.6;
+    const a = swirl.value;
+    const dx = x - mx;
+    const dy = y - my;
+    return {
+      cx: mx + dx * Math.cos(a) - dy * Math.sin(a),
+      cy: my + dx * Math.sin(a) + dy * Math.cos(a),
+      r: radius * (0.2 + 0.8 * grow.value),
+    };
+  });
+  return <AnimatedCircle animatedProps={animatedProps} fill={`url(#blob${index})`} mask="url(#fadeMask)" />;
 }
 
 const styles = StyleSheet.create({

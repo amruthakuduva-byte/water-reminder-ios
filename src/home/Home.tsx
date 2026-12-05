@@ -50,7 +50,7 @@ export function Home() {
             <Text style={styles.title}>Today</Text>
             <Text style={styles.date}>{today}</Text>
           </View>
-          <RoundButton icon="options-outline" label="Settings" size={48} background="rgba(255,255,255,0.85)" onPress={() => setShowSettings(true)} />
+          <RoundButton icon="options-outline" label="Settings" size={48} background={water.progress > 0 ? 'rgba(255,255,255,0.85)' : theme.card} onPress={() => setShowSettings(true)} />
         </View>
         <View style={{ marginTop: 48 }} accessible accessibilityLabel={`${Math.round(water.progress * 100)} percent of your goal`}>
           <Text style={styles.percent}>{Math.round(water.progress * 100)}%</Text>
@@ -151,6 +151,11 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 32,
     paddingHorizontal: 20,
     paddingTop: 52,
+    // A hairline shadow, so the sheet still reads when the screen above it is plain white.
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: -4 },
   },
   stats: { flexDirection: 'row', gap: 8 },
   stat: { flex: 1, backgroundColor: theme.card, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12 },
