@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, useWindowDimensions, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { buzz, PrimaryButton, RoundButton } from '../components/ui';
 import { JellyRadio } from '../components/JellyRadio';
 import { Sheet } from '../components/Sheet';
@@ -17,11 +17,17 @@ export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose:
   const startAmount = (d: DrinkId) => Math.min(Math.max(water.usual(d), STEP), CAPACITY);
   const [amount, setAmount] = useState(() => startAmount(drink));
   const scroll = useRef<ScrollViewInstance>(null);
+  const scrollX = useRef(0);
+  const { width } = useWindowDimensions();
 
   // Keep the picked drink in view in the sideways list.
+  // It only scrolls when the picked pill is cut off, so the row stays still while the chip animates.
   useEffect(() => {
-    scroll.current?.scrollTo({ x: Math.max(0, DRINK_CHOICES.indexOf(drink) * 116 - 100), animated: true });
-  }, [drink]);
+    const left = 20 + DRINK_CHOICES.indexOf(drink) * 116;
+    const x = scrollX.current;
+    if (left < x + 12) scroll.current?.scrollTo({ x: Math.max(0, left - 20), animated: true });
+    else if (left + 108 > x + width - 12) scroll.current?.scrollTo({ x: left + 108 - width + 20, animated: true });
+  }, [drink]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Each time the sheet opens, start from your usual amount.
   useEffect(() => {
@@ -54,7 +60,7 @@ export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose:
         {/* The glass takes all the room it can; the drinks sit at the bottom. */}
         <View style={{ flex: 1, marginTop: 20 }}>{visible && <GlassPicker amount={amount} onChange={setAmount} drink={drink} units={water.units} />}</View>
 
-        <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={styles.drinksScroll} contentContainerStyle={styles.drinks}>
+        <ScrollView ref={scroll} onScroll={(e) => (scrollX.current = e.nativeEvent.contentOffset.x)} scrollEventThrottle={16} horizontal showsHorizontalScrollIndicator={false} style={styles.drinksScroll} contentContainerStyle={styles.drinks}>
           <JellyRadio
             items={DRINK_CHOICES.map((id) => ({ value: id, label: DRINKS[id].name }))}
             value={drink}

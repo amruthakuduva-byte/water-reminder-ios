@@ -45,12 +45,12 @@ export function JellyRadio({
   itemWidth = 108,
   height = 40,
   gap = 8,
-  swell = 0.06,
-  barge = 6,
-  shrink = 0.05,
-  bounce = 0.15,
-  stagger = 40,
-  stiffness = 380,
+  swell = 0,
+  barge = 4,
+  shrink = 0,
+  bounce = 0,
+  stagger = 0,
+  stiffness = 300,
 }: Props) {
   const index = Math.max(
     0,
@@ -129,14 +129,14 @@ function Pill({
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chip = useAnimatedStyle(() => {
-    const grow = interpolate(p.value, [0, 1], [0.7 - shrink, 1]);
-    const pop = 1 + swell * Math.max(0, p.value - 1) * 4; // a touch of swell on the overshoot
+    const grow = interpolate(Math.min(Math.max(p.value, 0), 1), [0, 1], [0.86 - shrink, 1]);
+    const pop = 1 + swell * Math.min(Math.max(p.value, 0), 1); // optional gentle swell, never bigger than the pill unless asked
     return {
-      opacity: Math.min(Math.max(p.value * 1.4, 0), 1),
+      opacity: Math.min(Math.max(p.value, 0), 1),
       transform: [{ translateX: nudge.value }, { scaleX: grow * pop }, { scaleY: grow * (1 + (pop - 1) * 0.5) }],
     };
   });
-  const label = useAnimatedStyle(() => ({ color: interpolateColor(Math.min(Math.max(p.value, 0), 1), [0, 1], [textColor, activeTextColor]) }));
+  const label = useAnimatedStyle(() => ({ color: interpolateColor(Math.min(Math.max(p.value, 0), 1), [0, 0.5, 1], [textColor, textColor, activeTextColor]) }));
 
   return (
     <Pressable
