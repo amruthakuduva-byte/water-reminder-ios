@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { buzz, PrimaryButton, RoundButton } from '../components/ui';
+import { JellyRadio } from '../components/JellyRadio';
 import { Sheet } from '../components/Sheet';
 import { demo } from '../demo';
 import { DRINK_CHOICES, DRINKS, DrinkId } from '../drinks';
@@ -15,6 +16,12 @@ export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose:
   const [drink, setDrink] = useState<DrinkId>((demo.drink as DrinkId) in DRINKS ? (demo.drink as DrinkId) : 'water');
   const startAmount = (d: DrinkId) => Math.min(Math.max(water.usual(d), STEP), CAPACITY);
   const [amount, setAmount] = useState(() => startAmount(drink));
+  const scroll = useRef<ScrollViewInstance>(null);
+
+  // Keep the picked drink in view in the sideways list.
+  useEffect(() => {
+    scroll.current?.scrollTo({ x: Math.max(0, DRINK_CHOICES.indexOf(drink) * 116 - 100), animated: true });
+  }, [drink]);
 
   // Each time the sheet opens, start from your usual amount.
   useEffect(() => {
@@ -47,23 +54,16 @@ export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose:
         {/* The glass takes all the room it can; the drinks sit at the bottom. */}
         <View style={{ flex: 1, marginTop: 20 }}>{visible && <GlassPicker amount={amount} onChange={setAmount} drink={drink} units={water.units} />}</View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.drinksScroll} contentContainerStyle={styles.drinks}>
-          {DRINK_CHOICES.map((id) => {
-            const on = id === drink;
-            return (
-              <Pressable
-                key={id}
-                onPress={() => pick(id)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                style={[styles.drink, { backgroundColor: on ? theme.ink : theme.card }]}
-              >
-                <Text numberOfLines={1} style={[styles.drinkName, { color: on ? '#fff' : theme.ink }]}>
-                  {DRINKS[id].name}
-                </Text>
-              </Pressable>
-            );
-          })}
+        <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={styles.drinksScroll} contentContainerStyle={styles.drinks}>
+          <JellyRadio
+            items={DRINK_CHOICES.map((id) => ({ value: id, label: DRINKS[id].name }))}
+            value={drink}
+            onChange={(id) => pick(id as DrinkId)}
+            chipColor={theme.ink}
+            activeColor={theme.card}
+            textColor={theme.ink}
+            activeTextColor="#fff"
+          />
         </ScrollView>
 
         <PrimaryButton title={`Add ${formatAmount(water.units, amount)} ${DRINKS[drink].name.toLowerCase()}`} onPress={add} style={{ marginTop: 12, height: 60, borderRadius: 18 }} />
@@ -79,7 +79,5 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 15, color: theme.grey, marginTop: 4 },
   // The drinks are equal-size pills (16 px padding each side) in one row that scrolls sideways; grey, the chosen one black.
   drinksScroll: { flexGrow: 0, marginTop: 16, marginHorizontal: -20 },
-  drinks: { gap: 8, paddingHorizontal: 20 },
-  drink: { width: 108, height: 40, paddingHorizontal: 16, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  drinkName: { fontSize: 14, fontWeight: weight.semibold },
+  drinks: { paddingHorizontal: 20 },
 });
