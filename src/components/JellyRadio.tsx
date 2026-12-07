@@ -39,9 +39,9 @@ export function JellyRadio({
   itemWidth = 108,
   height = 40,
   gap = 8,
-  swell = 0.35,
-  jelly = 0.5,
-  stiffness = 260,
+  swell = 0.12,
+  jelly = 0.1,
+  stiffness = 220,
 }: Props) {
   const stride = itemWidth + gap;
   const index = Math.max(
@@ -53,14 +53,14 @@ export function JellyRadio({
 
   useEffect(() => {
     target.value = index * stride;
-    x.value = withSpring(index * stride, { stiffness, damping: 22 - 12 * jelly, mass: 1 });
+    x.value = withSpring(index * stride, { stiffness, damping: 2 * Math.sqrt(stiffness) * (1 - 0.35 * jelly), mass: 1 });
   }, [index, stride, stiffness, jelly, x, target]);
 
   const blob = useAnimatedStyle(() => {
     // The further the blob is from where it is going, the longer and thinner it gets.
     const away = Math.min(Math.abs(target.value - x.value) / (stride * 2), 1);
     const sx = 1 + swell * away;
-    const sy = 1 - 0.18 * swell * away * 2;
+    const sy = 1 - 0.5 * swell * away;
     return { transform: [{ translateX: x.value }, { scaleX: sx }, { scaleY: sy }] };
   });
 
