@@ -10,7 +10,9 @@ import { theme, weight } from '../theme';
 import { amount as formatAmount } from '../units';
 import { CAPACITY, GlassPicker, STEP } from './GlassPicker';
 
-const PAD = jellyPad(108, 40);
+// The picked pill keeps the same size as the others; neighbours just get a small springy nudge.
+const JELLY = { swell: 0, shrink: 0, barge: 4 };
+const PAD = jellyPad(108, 40, JELLY.swell, JELLY.barge);
 
 /** Add a drink: drag on the glass to pour how much you had, pick the drink below it, tap Add. */
 export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -71,6 +73,7 @@ export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose:
             activeColor={theme.ink}
             textColor={theme.ink}
             activeTextColor="#fff"
+            {...JELLY}
           />
         </ScrollView>
 
