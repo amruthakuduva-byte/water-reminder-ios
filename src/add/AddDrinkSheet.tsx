@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { buzz, PrimaryButton, RoundButton } from '../components/ui';
-import { JellyRadio } from '../components/JellyRadio';
+import { JellyRadio, jellyPad } from '../components/JellyRadio';
 import { Sheet } from '../components/Sheet';
 import { demo } from '../demo';
 import { DRINK_CHOICES, DRINKS, DrinkId } from '../drinks';
@@ -9,6 +9,8 @@ import { useWater } from '../store';
 import { theme, weight } from '../theme';
 import { amount as formatAmount } from '../units';
 import { CAPACITY, GlassPicker, STEP } from './GlassPicker';
+
+const PAD = jellyPad(108, 40);
 
 /** Add a drink: drag on the glass to pour how much you had, pick the drink below it, tap Add. */
 export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -23,10 +25,10 @@ export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose:
   // Keep the picked drink in view in the sideways list.
   // It only scrolls when the picked pill is cut off, so the row stays still while the chip animates.
   useEffect(() => {
-    const left = 20 + DRINK_CHOICES.indexOf(drink) * 116;
+    const left = PAD.x + DRINK_CHOICES.indexOf(drink) * 116;
     const x = scrollX.current;
-    if (left < x + 12) scroll.current?.scrollTo({ x: Math.max(0, left - 20), animated: true });
-    else if (left + 108 > x + width - 12) scroll.current?.scrollTo({ x: left + 108 - width + 20, animated: true });
+    if (left < x + 12) scroll.current?.scrollTo({ x: Math.max(0, left - 20 - PAD.x), animated: true });
+    else if (left + 108 > x + width - 12) scroll.current?.scrollTo({ x: left + 108 - width + 20 + PAD.x, animated: true });
   }, [drink]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Each time the sheet opens, start from your usual amount.
@@ -65,8 +67,8 @@ export function AddDrinkSheet({ visible, onClose }: { visible: boolean; onClose:
             items={DRINK_CHOICES.map((id) => ({ value: id, label: DRINKS[id].name }))}
             value={drink}
             onChange={(id) => pick(id as DrinkId)}
-            chipColor={theme.ink}
-            activeColor={theme.card}
+            chipColor={theme.card}
+            activeColor={theme.ink}
             textColor={theme.ink}
             activeTextColor="#fff"
           />
@@ -84,6 +86,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 24, fontWeight: weight.heavy, color: theme.ink },
   subtitle: { fontSize: 15, color: theme.grey, marginTop: 4 },
   // The drinks are equal-size pills (16 px padding each side) in one row that scrolls sideways; grey, the chosen one black.
-  drinksScroll: { flexGrow: 0, marginTop: 16, marginHorizontal: -20 },
-  drinks: { paddingHorizontal: 20 },
+  drinksScroll: { flexGrow: 0, marginTop: 16 - PAD.y, marginBottom: -PAD.y, marginHorizontal: -20 },
+  drinks: { paddingLeft: 20 - PAD.x, paddingRight: 20 - PAD.x },
 });
