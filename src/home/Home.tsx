@@ -66,10 +66,7 @@ export function Home() {
   const cardTop = insets.top + 140;
   const cardH = Math.max((collapsed ? collapsedTop : sheetTop) - 50 - cardTop, 120);
 
-  // "Friday, Dec 4" fits on one line; longer weekday names (Wednesday...) use the short form so nothing gets cut off.
-  const now = new Date();
-  const longDay = now.toLocaleDateString('en-US', { weekday: 'long' });
-  const today = now.toLocaleDateString('en-US', { weekday: longDay.length > 6 ? 'short' : 'long', month: 'short', day: 'numeric' });
+  const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 
   return (
     <View style={styles.screen}>
@@ -93,7 +90,7 @@ export function Home() {
       <View style={[styles.top, { paddingTop: insets.top + 8, height: sheetTop }]} pointerEvents="box-none">
         <View style={styles.header}>
           <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-            Hydration for <Text style={styles.titleDate}>{today}</Text>
+            <Text style={styles.titleDate}>{today}</Text>
           </Text>
           <RoundButton icon="options-outline" label="Settings" size={43} background="#fff" onPress={() => setShowSettings(true)} />
         </View>
@@ -191,7 +188,7 @@ const styles = StyleSheet.create({
   card: { position: 'absolute', left: 20, right: 20, borderRadius: 24, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.6)' },
   top: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: 20 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { flex: 1, fontSize: 20, fontWeight: weight.semibold, color: '#000', paddingRight: 12 },
+  title: { flex: 1, fontSize: 18, fontWeight: weight.semibold, color: '#000', paddingRight: 12 },
   titleDate: { color: '#858585', fontWeight: weight.medium, textDecorationLine: 'underline' },
   percentRow: { flexDirection: 'row', alignItems: 'center', gap: 11, marginTop: 4 },
   percent: { fontSize: 38, lineHeight: 46, fontWeight: weight.semibold, letterSpacing: -0.5, color: '#000', fontVariant: ['tabular-nums'] },
