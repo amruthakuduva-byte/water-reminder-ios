@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Text } from '../components/Text';
 import { buzz, Ionicons, RoundButton } from '../components/ui';
 import { Sheet } from '../components/Sheet';
 import { TimeField } from '../components/TimeField';
@@ -143,7 +144,7 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
           <Text style={styles.link} onPress={() => Linking.openURL('https://www.blenderkit.com/asset-gallery-detail/e004c8ad-146e-461a-a5b9-504c3ce2aac8/')}>
             Cup of tea-01
           </Text>{' '}
-          by jhon maycon. 3D with three.js.
+          by jhon maycon. 3D with three.js. Font: Open Runde (SIL Open Font License).
         </Text>
       </ScrollView>
     </Sheet>

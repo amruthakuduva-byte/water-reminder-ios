@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
-import { weight } from '../theme';
+import { fontFamilyFor } from '../fonts';
 
 /**
  * Port of React Bits "JellyRadio" (https://reactbits.dev/micro/jelly-radio) to React Native + reanimated.
@@ -205,5 +205,5 @@ function Chip({
 
 const styles = StyleSheet.create({
   skin: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, overflow: 'hidden' },
-  label: { fontWeight: weight.semibold },
+  label: { fontFamily: fontFamilyFor('600') },
 });
