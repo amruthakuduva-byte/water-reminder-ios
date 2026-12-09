@@ -22,7 +22,7 @@ type Props = {
   goalY: number; // where a full goal reaches
   bottomY: number; // where "empty" sits (just above the white sheet)
   clear?: boolean; // no sky behind the water: it sits in a card of its own
-  bare?: boolean; // just the card's fixed gradient and the scale, no water
+  figma?: boolean; // fill the water with the gradient from the Figma design, whatever you drank
 };
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -123,8 +123,17 @@ function wavePath(W: number, H: number, y: number, A: number, cycles: number, ph
 
 type Stops = Stop_[];
 
+/** The gradient from the Figma home design, top to bottom. */
+const FIGMA_STOPS: Stops = [
+  { offset: 0, color: '#EB5C52', o: 0.92 },
+  { offset: 0.019, color: '#EB5C52', o: 0.92 },
+  { offset: 0.431, color: '#F29E66', o: 0.85 },
+  { offset: 0.785, color: '#C7D6E0', o: 0.65 },
+  { offset: 1, color: '#E0E8ED', o: 0.55 },
+];
+
 /** One body of water: two soft wave layers filled with the colour stops. */
-function WaterBody({ id, stops, width, height, surface, t, amp, slope }: { id: string; stops: Stops; width: number; height: number; surface: SharedValue<number>; t: SharedValue<number>; amp: SharedValue<number>; slope: SharedValue<number> }) {
+function WaterBody({ id, stops, width, height, surface, t, amp, slope, solid }: { solid?: boolean; id: string; stops: Stops; width: number; height: number; surface: SharedValue<number>; t: SharedValue<number>; amp: SharedValue<number>; slope: SharedValue<number> }) {
   // The motion is small and slow: a gentle swell, like real water in a glass.
   const back = useAnimatedProps(() => ({ d: wavePath(width, height, surface.value + 2, 3.2 * amp.value, 1.2, t.value, slope.value) }));
   const front = useAnimatedProps(() => ({ d: wavePath(width, height, surface.value - 2, 2.4 * amp.value, 0.9, -2 * t.value + 1.7, slope.value) }));
@@ -137,13 +146,13 @@ function WaterBody({ id, stops, width, height, surface, t, amp, slope }: { id: s
           ))}
         </LinearGradient>
       </Defs>
-      <AnimatedPath animatedProps={back} fill={`url(#${id})`} fillOpacity={0.7} />
-      <AnimatedPath animatedProps={front} fill={`url(#${id})`} fillOpacity={0.88} />
+      <AnimatedPath animatedProps={back} fill={`url(#${id})`} fillOpacity={solid ? 0.5 : 0.7} />
+      <AnimatedPath animatedProps={front} fill={`url(#${id})`} fillOpacity={solid ? 1 : 0.88} />
     </Svg>
   );
 }
 
-export function WaterSurface({ width, height, progress, todayMl, sips, goalMl, units, goalY, bottomY, clear, bare }: Props) {
+export function WaterSurface({ width, height, progress, todayMl, sips, goalMl, units, goalY, bottomY, clear, figma }: Props) {
   const span = Math.max(bottomY - goalY, 1);
   const surface = useSharedValue(bottomY - progress * span);
   useEffect(() => {
@@ -188,7 +197,7 @@ export function WaterSurface({ width, height, progress, todayMl, sips, goalMl, u
   // How much of the water shape is above the sheet (it runs on to the bottom of the screen behind it).
   const top = bottomY - progress * span;
   const f = Math.min(Math.max((bottomY - top) / Math.max(height - top, 1), 0.05), 1);
-  const stops = useMemo(() => waterStops(sips, todayMl, f), [sips, todayMl, f]);
+  const stops = useMemo(() => (figma ? FIGMA_STOPS : waterStops(sips, todayMl, f)), [sips, todayMl, f, figma]);
 
   // When the colours change (a new drink), the new water fades in over the old, so nothing jumps.
   const [layers, setLayers] = useState<{ id: number; stops: Stops }[]>([{ id: 0, stops }]);
@@ -225,25 +234,10 @@ export function WaterSurface({ width, height, progress, todayMl, sips, goalMl, u
         <Rect x={0} y={0} width={width} height={height} fill="url(#sky)" />
       </Svg>}
 
-      {bare && (
-        <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
-          <Defs>
-            {/* The gradient from the Figma design, top to bottom. */}
-            <LinearGradient id="card" x1="0" y1="0" x2="0.05" y2="1">
-              <Stop offset="0.019" stopColor="#EB5C52" stopOpacity={0.92} />
-              <Stop offset="0.431" stopColor="#F29E66" stopOpacity={0.85} />
-              <Stop offset="0.785" stopColor="#C7D6E0" stopOpacity={0.65} />
-              <Stop offset="1" stopColor="#E0E8ED" stopOpacity={0.55} />
-            </LinearGradient>
-          </Defs>
-          <Rect x={0} y={0} width={width} height={height} fill="url(#card)" />
-        </Svg>
-      )}
-
-      {!bare && progress > 0 &&
+      {progress > 0 &&
         layers.map((layer, i) => (
           <Animated.View key={layer.id} style={[StyleSheet.absoluteFill, i === layers.length - 1 && layers.length > 1 ? topLayer : null]}>
-            <WaterBody id={`mix${layer.id}`} stops={layer.stops} width={width} height={height} surface={surface} t={t} amp={amp} slope={slope} />
+            <WaterBody id={`mix${layer.id}`} stops={layer.stops} width={width} height={height} surface={surface} t={t} amp={amp} slope={slope} solid={figma} />
           </Animated.View>
         ))}
 

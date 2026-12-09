@@ -83,7 +83,7 @@ export function Home() {
           goalY={0}
           bottomY={cardH}
           clear
-          bare
+          figma
         />
       </View>
 
@@ -185,7 +185,7 @@ function SipRow({ sip, rowWidth, onDelete }: { sip: Sip; rowWidth: number; onDel
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F5F6' },
-  card: { position: 'absolute', left: 20, right: 20, borderRadius: 24, overflow: 'hidden' },
+  card: { position: 'absolute', left: 20, right: 20, borderRadius: 24, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.6)' },
   top: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: 20 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { flex: 1, fontSize: 20, fontWeight: weight.semibold, color: '#000', paddingRight: 12 },
