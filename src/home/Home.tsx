@@ -63,28 +63,36 @@ export function Home() {
     wasReached.current = water.reachedGoal;
   }, [water.reachedGoal]);
 
+  const cardTop = insets.top + 140;
+  const cardH = Math.max((collapsed ? collapsedTop : sheetTop) - 50 - cardTop, 120);
+
   const today = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 
   return (
     <View style={styles.screen}>
-      <WaterSurface
-        width={width}
-        height={height}
-        progress={water.progress}
-        todayMl={water.todayMl}
-        sips={water.todaySips}
-        goalMl={water.goalMl}
-        units={water.units}
-        goalY={insets.top + 190}
-        bottomY={collapsed ? collapsedTop : sheetTop}
-      />
+      {/* The water lives in a rounded card, like the Figma design. */}
+      <View style={[styles.card, { top: cardTop, height: cardH }]}>
+        <WaterSurface
+          width={width - 40}
+          height={cardH}
+          progress={water.progress}
+          todayMl={water.todayMl}
+          sips={water.todaySips}
+          goalMl={water.goalMl}
+          units={water.units}
+          goalY={0}
+          bottomY={cardH}
+          clear
+          bare
+        />
+      </View>
 
       <View style={[styles.top, { paddingTop: insets.top + 8, height: sheetTop }]} pointerEvents="box-none">
         <View style={styles.header}>
           <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
             Hydration for <Text style={styles.titleDate}>{today}</Text>
           </Text>
-          <RoundButton icon="options-outline" label="Settings" size={56} background="#fff" onPress={() => setShowSettings(true)} />
+          <RoundButton icon="options-outline" label="Settings" size={43} background="#fff" onPress={() => setShowSettings(true)} />
         </View>
         <View style={styles.percentRow} accessible accessibilityLabel={`${Math.round(water.progress * 100)} percent of your goal`}>
           <Text style={styles.percent}>{Math.round(water.progress * 100)}%</Text>
@@ -176,15 +184,16 @@ function SipRow({ sip, rowWidth, onDelete }: { sip: Sip; rowWidth: number; onDel
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.background },
-  top: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: 24 },
+  screen: { flex: 1, backgroundColor: '#F4F5F6' },
+  card: { position: 'absolute', left: 20, right: 20, borderRadius: 24, overflow: 'hidden' },
+  top: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: 20 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { flex: 1, fontSize: 20, fontWeight: weight.semibold, color: theme.navy, paddingRight: 12 },
-  titleDate: { color: 'rgba(31,33,71,0.72)', textDecorationLine: 'underline' },
-  percentRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 8 },
-  percent: { fontSize: 64, lineHeight: 72, fontWeight: weight.medium, letterSpacing: -1.5, color: theme.navy, fontVariant: ['tabular-nums'] },
-  pill: { backgroundColor: theme.navy, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7 },
-  pillText: { fontSize: 18, fontWeight: weight.semibold, color: '#fff' },
+  title: { flex: 1, fontSize: 20, fontWeight: weight.semibold, color: '#000', paddingRight: 12 },
+  titleDate: { color: '#858585', textDecorationLine: 'underline' },
+  percentRow: { flexDirection: 'row', alignItems: 'center', gap: 11, marginTop: 4 },
+  percent: { fontSize: 38, lineHeight: 46, fontWeight: weight.semibold, letterSpacing: -0.5, color: '#000', fontVariant: ['tabular-nums'] },
+  pill: { backgroundColor: '#FDFDFD', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  pillText: { fontSize: 16, fontWeight: weight.semibold, color: '#0D9488' },
   sheet: {
     position: 'absolute',
     left: 0,
