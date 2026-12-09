@@ -136,8 +136,8 @@ function WaterBody({ id, stops, width, height, surface, t, amp, slope }: { id: s
           ))}
         </LinearGradient>
       </Defs>
-      <AnimatedPath animatedProps={back} fill={`url(#${id})`} fillOpacity={0.78} />
-      <AnimatedPath animatedProps={front} fill={`url(#${id})`} fillOpacity={0.94} />
+      <AnimatedPath animatedProps={back} fill={`url(#${id})`} fillOpacity={0.7} />
+      <AnimatedPath animatedProps={front} fill={`url(#${id})`} fillOpacity={0.88} />
     </Svg>
   );
 }
