@@ -55,7 +55,9 @@ const smoother = (x: number) => {
  * as tall as how much you had. Neighbours blend over a soft stretch (many small steps), so there are no lines.
  * `f` is how much of the water shape is actually in view above the sheet (the shape runs on behind it).
  */
-export function waterStops(sips: Sip[], todayMl: number, f: number): { offset: number; color: string }[] {
+type Stop_ = { offset: number; color: string; o?: number };
+
+export function waterStops(sips: Sip[], todayMl: number, f: number): Stop_[] {
   const totals = new Map<DrinkId, number>(); // insertion order = oldest drink first
   let logged = 0;
   for (const sip of [...sips].reverse()) {
@@ -75,32 +77,29 @@ export function waterStops(sips: Sip[], todayMl: number, f: number): { offset: n
   if (groups.length === 0) labs.push(hexToLab(DRINKS.water.tint));
 
   const N = 28;
-  const stops: { offset: number; color: string }[] = [];
-  if (labs.length === 1) {
-    // One drink: its colour, a little lighter toward the bottom.
-    const light: Lab = [labs[0][0] + (1 - labs[0][0]) * 0.3, labs[0][1] * 0.7, labs[0][2] * 0.7];
-    return [
-      { offset: 0, color: labToHex(labs[0]) },
-      { offset: Math.max(f, 0.01), color: labToHex(light) },
-      { offset: 1, color: labToHex(light) },
-    ];
-  }
+  const stops: Stop_[] = [];
+  const single = labs.length === 1;
+  const light: Lab = [labs[0][0] + (1 - labs[0][0]) * 0.3, labs[0][1] * 0.7, labs[0][2] * 0.7];
   const fracs = groups.map(([, ml]) => ml / sum);
   const bounds: { at: number; w: number }[] = [];
   let cum = 0;
   for (let k = 1; k < groups.length; k++) {
     cum += fracs[k - 1];
-    bounds.push({ at: cum, w: Math.min(0.14, 0.45 * Math.min(fracs[k - 1], fracs[k])) });
+    bounds.push({ at: cum, w: Math.min(0.3, 0.49 * Math.min(fracs[k - 1], fracs[k])) });
   }
   for (let i = 0; i <= N; i++) {
     const u = i / N;
     const lab: Lab = [...labs[0]] as Lab;
+    if (single) {
+      for (let c = 0; c < 3; c++) lab[c] += smoother(u) * (light[c] - labs[0][c]);
+    }
     bounds.forEach((bd, k) => {
       const w = Math.max(bd.w, 0.005);
       const t = smoother((u - (bd.at - w)) / (2 * w));
       for (let c = 0; c < 3; c++) lab[c] += t * (labs[k + 1][c] - labs[k][c]);
     });
-    stops.push({ offset: u * f, color: labToHex(lab) });
+    // The top of the water fades in from the sky, so there is no hard edge.
+    stops.push({ offset: u * f, color: labToHex(lab), o: smoother(Math.min(u / 0.3, 1)) });
   }
   // The shape runs on behind the sheet in the bottom drink's colour, so the sheet's corners never show a seam.
   stops.push({ offset: 1, color: stops[stops.length - 1].color });
@@ -120,7 +119,7 @@ function wavePath(W: number, H: number, y: number, A: number, cycles: number, ph
   return d + 'L' + W + ' ' + H + ' L0 ' + H + ' Z';
 }
 
-type Stops = { offset: number; color: string }[];
+type Stops = Stop_[];
 
 /** One body of water: two soft wave layers filled with the colour stops. */
 function WaterBody({ id, stops, width, height, surface, t, amp, slope }: { id: string; stops: Stops; width: number; height: number; surface: SharedValue<number>; t: SharedValue<number>; amp: SharedValue<number>; slope: SharedValue<number> }) {
@@ -132,7 +131,7 @@ function WaterBody({ id, stops, width, height, surface, t, amp, slope }: { id: s
       <Defs>
         <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
           {stops.map((st, i) => (
-            <Stop key={i} offset={st.offset} stopColor={st.color} />
+            <Stop key={i} offset={st.offset} stopColor={st.color} stopOpacity={st.o ?? 1} />
           ))}
         </LinearGradient>
       </Defs>
