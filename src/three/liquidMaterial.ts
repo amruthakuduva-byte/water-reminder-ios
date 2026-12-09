@@ -88,7 +88,11 @@ const fragmentShader = /* glsl */ `
 
     // Mirror of the room: strong at grazing angles (fresnel), clearest on the flat top.
     vec3 room = textureCube(uEnv, reflect(-v, n)).rgb;
+    // Opaque drinks (tea, juice) mirror less on the sides, and what they mirror is tinted by the drink,
+    // otherwise the grey room washes the colour out.
+    room = mix(room, room * (color * 1.8 + 0.1), 0.6 * (1.0 - uClarity) * (1.0 - vTop));
     float mirror = 0.04 + 0.96 * fresnel;
+    mirror *= mix(mix(0.45, 1.0, uClarity), 1.0, vTop);
     color = mix(color, room, mirror * mix(0.45, 0.85, vTop));
 
     // Highlights: tight and bright on the top, softer on the sides.

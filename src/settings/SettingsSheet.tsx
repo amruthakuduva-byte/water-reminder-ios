@@ -139,7 +139,11 @@ export function SettingsSheet({ visible, onClose }: { visible: boolean; onClose:
           <Text style={styles.link} onPress={() => Linking.openURL('https://www.blenderkit.com/asset-gallery-detail/51c87c04-94ad-4978-b47d-a2b08fb01d96/')}>
             Cup of coffee
           </Text>{' '}
-          on BlenderKit. 3D with three.js.
+          on BlenderKit, and the tea bag from{' '}
+          <Text style={styles.link} onPress={() => Linking.openURL('https://www.blenderkit.com/asset-gallery-detail/e004c8ad-146e-461a-a5b9-504c3ce2aac8/')}>
+            Cup of tea-01
+          </Text>{' '}
+          by jhon maycon. 3D with three.js.
         </Text>
       </ScrollView>
     </Sheet>
