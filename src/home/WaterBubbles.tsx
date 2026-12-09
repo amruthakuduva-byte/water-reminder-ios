@@ -1,6 +1,7 @@
 import { Accelerometer } from 'expo-sensors';
 import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text';
 import Animated, { SharedValue, useAnimatedStyle, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { DRINKS, DrinkId, Sip } from '../drinks';
@@ -27,7 +28,7 @@ const MAX_R = 110; // the biggest a bubble is ever drawn
 const GRAVITY = 1500; // pixels per second per second
 const HIT = 0.86; // bubbles are soft at the edges, so they touch a little inside their glow
 
-export function WaterLevel({ width, height, sips, units, zoneTop, bottomY }: Props) {
+export function WaterBubbles({ width, height, sips, units, zoneTop, bottomY }: Props) {
   // The box the bubbles live in: above the white sheet and the + button.
   const zoneH = Math.max(bottomY - 30 - zoneTop, 60);
   // The bubbles gather in a cluster a bit narrower than the screen, so they stack up instead of lining up in a row.

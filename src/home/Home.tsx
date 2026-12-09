@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from '../components/Text';
 import Animated, { LinearTransition, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AddDrinkSheet } from '../add/AddDrinkSheet';
@@ -10,7 +11,7 @@ import { SettingsSheet } from '../settings/SettingsSheet';
 import { useWater } from '../store';
 import { theme, weight } from '../theme';
 import { amount, big } from '../units';
-import { WaterLevel } from './WaterLevel';
+import { WaterSurface } from './WaterSurface';
 
 /** The home screen: a soft water level on top, then a white sheet with what's left and today's sips. */
 export function Home() {
@@ -66,28 +67,32 @@ export function Home() {
 
   return (
     <View style={styles.screen}>
-      <WaterLevel
+      <WaterSurface
         width={width}
         height={height}
+        progress={water.progress}
+        todayMl={water.todayMl}
         sips={water.todaySips}
+        goalMl={water.goalMl}
         units={water.units}
-        zoneTop={insets.top + 200}
+        goalY={insets.top + 190}
         bottomY={collapsed ? collapsedTop : sheetTop}
       />
 
-      <View style={[styles.top, { paddingTop: insets.top + 8, height: sheetTop }]}>
+      <View style={[styles.top, { paddingTop: insets.top + 8, height: sheetTop }]} pointerEvents="box-none">
         <View style={styles.header}>
-          <View>
-            <Text style={styles.title}>Today</Text>
-            <Text style={styles.date}>{today}</Text>
-          </View>
-          <RoundButton icon="options-outline" label="Settings" size={48} background="rgba(255,255,255,0.85)" onPress={() => setShowSettings(true)} />
-        </View>
-        <View style={{ marginTop: 48 }} accessible accessibilityLabel={`${Math.round(water.progress * 100)} percent of your goal`}>
-          <Text style={styles.percent}>{Math.round(water.progress * 100)}%</Text>
-          <Text style={styles.ofGoal}>
-            {water.reachedGoal ? 'Goal reached. Nicely done' : `${big(water.units, water.todayMl)} of ${amount(water.units, water.goalMl)}`}
+          <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            Hydration for <Text style={styles.titleDate}>{today}</Text>
           </Text>
+          <RoundButton icon="options-outline" label="Settings" size={56} background="#fff" onPress={() => setShowSettings(true)} />
+        </View>
+        <View style={styles.percentRow} accessible accessibilityLabel={`${Math.round(water.progress * 100)} percent of your goal`}>
+          <Text style={styles.percent}>{Math.round(water.progress * 100)}%</Text>
+          <View style={styles.pill}>
+            <Text style={styles.pillText}>
+              {water.reachedGoal ? 'Goal reached' : `${big(water.units, water.todayMl)} of ${amount(water.units, water.goalMl)}`}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -174,10 +179,12 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.background },
   top: { position: 'absolute', left: 0, right: 0, top: 0, paddingHorizontal: 24 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontSize: 34, fontWeight: weight.heavy, color: theme.ink },
-  date: { fontSize: 17, color: '#4A4A54', marginTop: 4 },
-  percent: { fontSize: 76, fontWeight: weight.heavy, letterSpacing: -2, color: theme.ink, fontVariant: ['tabular-nums'] },
-  ofGoal: { fontSize: 17, fontWeight: weight.medium, color: '#33333B', marginTop: 4 },
+  title: { flex: 1, fontSize: 20, fontWeight: weight.semibold, color: theme.navy, paddingRight: 12 },
+  titleDate: { color: 'rgba(31,33,71,0.72)', textDecorationLine: 'underline' },
+  percentRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 8 },
+  percent: { fontSize: 64, lineHeight: 72, fontWeight: weight.medium, letterSpacing: -1.5, color: theme.navy, fontVariant: ['tabular-nums'] },
+  pill: { backgroundColor: theme.navy, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 7 },
+  pillText: { fontSize: 18, fontWeight: weight.semibold, color: '#fff' },
   sheet: {
     position: 'absolute',
     left: 0,
@@ -195,10 +202,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -4 },
   },
   stats: { flexDirection: 'row', gap: 8 },
-  stat: { flex: 1, backgroundColor: theme.card, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12 },
-  statTitle: { fontSize: 13, color: theme.grey, marginBottom: 2 },
-  statValue: { fontSize: 20, fontWeight: weight.bold, color: theme.ink },
-  statNote: { fontSize: 14, fontWeight: weight.medium, color: theme.grey },
+  stat: { flex: 1, height: 63, overflow: 'hidden', backgroundColor: '#F3F3F5', borderRadius: 18, paddingLeft: 15, paddingRight: 10, paddingTop: 12 },
+  statTitle: { fontSize: 12, color: '#888892', marginBottom: 2 },
+  statValue: { fontSize: 19, fontWeight: weight.bold, color: '#18181C' },
+  statNote: { fontSize: 13, color: '#888892' },
   sipsTitle: { fontSize: 20, fontWeight: weight.bold, color: theme.ink, marginTop: 18, marginBottom: 8 },
   empty: { fontSize: 15, color: theme.grey },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8 },

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, useWindowDimensions, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, useWindowDimensions, type ScrollViewInstance, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text';
 import { buzz, PrimaryButton, RoundButton } from '../components/ui';
 import { JellyRadio, jellyPad } from '../components/JellyRadio';
 import { Sheet } from '../components/Sheet';

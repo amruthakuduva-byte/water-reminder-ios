@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, PanResponder, StyleSheet, Text, View } from 'react-native';
+import { Animated, PanResponder, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { buzz } from '../components/ui';
 import { demo } from '../demo';

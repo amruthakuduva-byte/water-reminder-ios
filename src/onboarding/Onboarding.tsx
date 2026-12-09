@@ -1,6 +1,7 @@
 import { Picker } from '@react-native-picker/picker';
 import { ReactNode, useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '../components/Text';
 import Animated, { FadeIn, FadeOut, SlideInLeft, SlideInRight, SlideOutLeft, SlideOutRight } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { buzz, Card, Ionicons, OptionCard, PrimaryButton, QuietButton, RoundButton } from '../components/ui';
