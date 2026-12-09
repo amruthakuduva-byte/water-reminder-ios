@@ -85,7 +85,7 @@ export function waterStops(sips: Sip[], todayMl: number, f: number): Stop_[] {
   let cum = 0;
   for (let k = 1; k < groups.length; k++) {
     cum += fracs[k - 1];
-    bounds.push({ at: cum, w: Math.min(0.3, 0.49 * Math.min(fracs[k - 1], fracs[k])) });
+    bounds.push({ at: cum, w: Math.min(0.4, 0.325 * (fracs[k - 1] + fracs[k])) }); // each colour melts into the next, centre to centre, like a sunset
   }
   for (let i = 0; i <= N; i++) {
     const u = i / N;
