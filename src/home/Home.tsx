@@ -83,7 +83,6 @@ export function Home() {
           goalY={0}
           bottomY={cardH}
           clear
-          figma
         />
       </View>
 

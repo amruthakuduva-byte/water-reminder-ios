@@ -22,7 +22,6 @@ type Props = {
   goalY: number; // where a full goal reaches
   bottomY: number; // where "empty" sits (just above the white sheet)
   clear?: boolean; // no sky behind the water: it sits in a card of its own
-  figma?: boolean; // fill the water with the gradient from the Figma design, whatever you drank
 };
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -59,7 +58,7 @@ const smoother = (x: number) => {
  */
 type Stop_ = { offset: number; color: string; o?: number };
 
-export function waterStops(sips: Sip[], todayMl: number, f: number): Stop_[] {
+export function waterStops(sips: Sip[], todayMl: number, f: number, ramp = true): Stop_[] {
   const totals = new Map<DrinkId, number>(); // insertion order = oldest drink first
   let logged = 0;
   for (const sip of [...sips].reverse()) {
@@ -101,7 +100,7 @@ export function waterStops(sips: Sip[], todayMl: number, f: number): Stop_[] {
       for (let c = 0; c < 3; c++) lab[c] += t * (labs[k + 1][c] - labs[k][c]);
     });
     // The top of the water fades in from the sky, so there is no hard edge.
-    stops.push({ offset: u * f, color: labToHex(lab), o: smoother(Math.min(u / 0.3, 1)) });
+    stops.push({ offset: u * f, color: labToHex(lab), o: ramp ? smoother(Math.min(u / 0.3, 1)) : 1 });
   }
   // The shape runs on behind the sheet in the bottom drink's colour, so the sheet's corners never show a seam.
   stops.push({ offset: 1, color: stops[stops.length - 1].color });
@@ -123,15 +122,6 @@ function wavePath(W: number, H: number, y: number, A: number, cycles: number, ph
 
 type Stops = Stop_[];
 
-/** The gradient from the Figma home design, top to bottom. */
-const FIGMA_STOPS: Stops = [
-  { offset: 0, color: '#EB5C52', o: 0.92 },
-  { offset: 0.019, color: '#EB5C52', o: 0.92 },
-  { offset: 0.431, color: '#F29E66', o: 0.85 },
-  { offset: 0.785, color: '#C7D6E0', o: 0.65 },
-  { offset: 1, color: '#E0E8ED', o: 0.55 },
-];
-
 /** One body of water: two soft wave layers filled with the colour stops. */
 function WaterBody({ id, stops, width, height, surface, t, amp, slope, solid }: { solid?: boolean; id: string; stops: Stops; width: number; height: number; surface: SharedValue<number>; t: SharedValue<number>; amp: SharedValue<number>; slope: SharedValue<number> }) {
   // The motion is small and slow: a gentle swell, like real water in a glass.
@@ -152,7 +142,7 @@ function WaterBody({ id, stops, width, height, surface, t, amp, slope, solid }: 
   );
 }
 
-export function WaterSurface({ width, height, progress, todayMl, sips, goalMl, units, goalY, bottomY, clear, figma }: Props) {
+export function WaterSurface({ width, height, progress, todayMl, sips, goalMl, units, goalY, bottomY, clear }: Props) {
   const span = Math.max(bottomY - goalY, 1);
   const surface = useSharedValue(bottomY - progress * span);
   useEffect(() => {
@@ -197,7 +187,7 @@ export function WaterSurface({ width, height, progress, todayMl, sips, goalMl, u
   // How much of the water shape is above the sheet (it runs on to the bottom of the screen behind it).
   const top = bottomY - progress * span;
   const f = Math.min(Math.max((bottomY - top) / Math.max(height - top, 1), 0.05), 1);
-  const stops = useMemo(() => (figma ? FIGMA_STOPS : waterStops(sips, todayMl, f)), [sips, todayMl, f, figma]);
+  const stops = useMemo(() => waterStops(sips, todayMl, f, !clear), [sips, todayMl, f, clear]);
 
   // When the colours change (a new drink), the new water fades in over the old, so nothing jumps.
   const [layers, setLayers] = useState<{ id: number; stops: Stops }[]>([{ id: 0, stops }]);
@@ -237,7 +227,7 @@ export function WaterSurface({ width, height, progress, todayMl, sips, goalMl, u
       {progress > 0 &&
         layers.map((layer, i) => (
           <Animated.View key={layer.id} style={[StyleSheet.absoluteFill, i === layers.length - 1 && layers.length > 1 ? topLayer : null]}>
-            <WaterBody id={`mix${layer.id}`} stops={layer.stops} width={width} height={height} surface={surface} t={t} amp={amp} slope={slope} solid={figma} />
+            <WaterBody id={`mix${layer.id}`} stops={layer.stops} width={width} height={height} surface={surface} t={t} amp={amp} slope={slope} solid={clear} />
           </Animated.View>
         ))}
 
