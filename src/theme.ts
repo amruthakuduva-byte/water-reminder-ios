@@ -2,6 +2,7 @@
 export const theme = {
   background: '#FFFFFF',
   ink: '#141419', // bold text and the main button
+  navy: '#1F2147', // the home screen's big number and tag
   grey: '#8A8A8F', // subtitles
   greyDark: '#4A4A54',
   card: '#F5F5F7', // light grey rounded cards
